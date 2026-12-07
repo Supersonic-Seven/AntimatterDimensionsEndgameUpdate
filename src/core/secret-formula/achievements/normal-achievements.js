@@ -317,13 +317,7 @@ export const normalAchievements = [
     checkRequirement: () => AchievementTimers.marathon1
       .check(Currency.antimatter.productionPerSecond.gt(Currency.antimatter.value), 30),
     checkEvent: GAME_EVENT.GAME_TICK_AFTER,
-    progress: () => {
-      //This is a rough estimate that should work but we'll see
-      let sec = 0;
-      if (AchievementTimers.marathon1.check(Currency.antimatter.productionPerSecond.gt(Currency.antimatter.value), 1)) sec++;
-      else sec = 0;
-      return Achievement(44).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(sec).div(30), 0, 1);
-    }
+    progress: () => Achievement(44).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(AchievementTimers.marathon1.time).div(30), 0, 1)
   },
   {
     id: 45,
@@ -1394,7 +1388,7 @@ export const normalAchievements = [
     checkEvent: GAME_EVENT.BLACK_HOLE_UPGRADE_BOUGHT,
     get reward() { return `Black Hole power increased by ${formatPercents(0.1)}.`; },
     effect: () => player.disablePostReality ? 1 : 1.1,
-    progress: () => Achievement(158).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(BlackHoles.list.filter(b => b.isPermanent).length).div(2), 0, 1)
+    progress: () => Achievement(158).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal((BlackHole(1).duration / BlackHole(1).cycleLength) + (BlackHole(2).duration / BlackHole(2).cycleLength)).div(2), 0, 1)
   },
   {
     id: 161,
