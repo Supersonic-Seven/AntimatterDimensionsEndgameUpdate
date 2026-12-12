@@ -121,7 +121,9 @@ export const SingularityMilestones = {
   lastNotified: player.celestials.laitela.lastCheckedMilestones,
 
   get sorted() {
-    return this.all.sort((a, b) => Decimal.compare(a.remainingSingularities, b.remainingSingularities));
+    const all = this.all;
+    const remaining = new Map(all.map(m => [m, m.remainingSingularities]));
+    return all.sort((a, b) => Decimal.compare(remaining.get(a), remaining.get(b)));
   },
 
   sortedForCompletions(moveNewToTop) {
@@ -196,7 +198,9 @@ export const SingularityMilestones = {
     // Compose the functions together; possibly reverse the final order and bring new milestones to the top
     const isNew = m => ((m.previousGoal.gt(player.celestials.laitela.lastCheckedMilestones) && moveNewToTop) ? 20 : 0);
     const compFn = m => Decimal.add(options.sortOrder ? sortFn(m).neg() : sortFn(m), isNew(m) + (m.isMaxed ? completedVal : 0));
-    return this.sorted.sort((a, b) => Decimal.compare(compFn(a), compFn(b)));
+    const sorted = this.sorted;
+    const sortKeys = new Map(sorted.map(m => [m, compFn(m)]));
+    return sorted.sort((a, b) => Decimal.compare(sortKeys.get(a), sortKeys.get(b)));
   },
 
   get nextMilestoneGroup() {
@@ -261,6 +265,22 @@ export const Singularity = {
   // Total additional time auto-condense will wait after reaching the condensing requirement
   get timeDelayFromAuto() {
     return this.timePerCondense.times(SingularityMilestone.autoCondense.effectOrDefault(Infinity) - 1);
+  },
+
+  // UI consumers need all condense-related values together; compute the
+  // expensive production chain only once per call.
+  get condenseStats() {
+    const productionPerSecond = Currency.darkEnergy.productionPerSecond;
+    const timePerCondense = this.cap.div(productionPerSecond);
+    return {
+      productionPerSecond,
+      timePerCondense,
+      timeUntilCap: this.cap.sub(Currency.darkEnergy.value).div(productionPerSecond),
+      timeDelayFromAuto: timePerCondense.times(
+        SingularityMilestone.autoCondense.effectOrDefault(Infinity) - 1
+      ),
+      singularitiesGained: this.singularitiesGained,
+    };
   },
 
   get capIsReached() {
