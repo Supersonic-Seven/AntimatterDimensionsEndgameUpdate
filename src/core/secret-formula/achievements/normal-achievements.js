@@ -1045,13 +1045,7 @@ export const normalAchievements = [
         60
       ),
     checkEvent: GAME_EVENT.GAME_TICK_AFTER,
-    progress: () => {
-      //This is a rough estimate that should work but we'll see
-      let isec = 0;
-      if (AchievementTimers.marathon2.check(!EternityChallenge(7).isRunning && InfinityDimension(1).productionPerSecond.gt(Currency.infinityPower.value), 1)) isec++;
-      else isec = 0;
-      return Achievement(124).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(isec).div(60), 0, 1);
-    }
+    progress: () => Achievement(124).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(AchievementTimers.marathon2.time).div(60), 0, 1)
   },
   {
     id: 125,
