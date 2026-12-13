@@ -25,9 +25,18 @@ export default {
   },
   data() {
     return {
-      isSmall: 0,
+      isSmall: window.innerWidth < 1573,
       isCursedCore: false
     };
+  },
+  mounted() {
+    this._onResize = () => {
+      this.isSmall = window.innerWidth < 1573;
+    };
+    window.addEventListener("resize", this._onResize);
+  },
+  beforeDestroy() {
+    if (this._onResize) window.removeEventListener("resize", this._onResize);
   },
   computed: {
     rateText() {
@@ -42,9 +51,6 @@ export default {
   },
   methods: {
     update() {
-      // Needs to be reactive or else rows that don't have changing values (eg. the highest dimension and any higher
-      // locked ones) won't change layout when the window size changes
-      this.isSmall = window.innerWidth < 1573;
       this.isCursedCore = player.celestials.slabdrill.core.isActive;
     },
     adjustableTextClass() {

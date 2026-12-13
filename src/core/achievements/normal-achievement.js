@@ -9,7 +9,7 @@ class AchievementState extends GameMechanicState {
     this._column = this.id % 10;
     this._bitmask = 1 << (this.column - 1);
     this._inverseBitmask = ~this._bitmask;
-    this.registerEvents(config.checkEvent, args => this.tryUnlock(args));
+    this.registerTickThrottledEvents(config.checkEvent, args => this.tryUnlock(args));
   }
 
   get name() {
@@ -45,7 +45,7 @@ class AchievementState extends GameMechanicState {
   }
 
   get isDisabled() {
-    return Pelle.isDisabled("achievements") && Pelle.disabledAchievements.includes(this.id);
+    return Pelle.isDisabled("achievements") && Pelle.disabledAchievementsSet.has(this.id);
   }
 
   get isEffectActive() {
@@ -108,7 +108,9 @@ export const Achievements = {
    * @type {AchievementState[]}
    */
   get preReality() {
-    return Achievements.all.filter(ach => ach.isPreReality);
+    // Cache preReality and allRows (runtime-invariant) to skip repeated scans
+    if (!Achievements._preReality) Achievements._preReality = Achievements.all.filter(ach => ach.isPreReality);
+    return Achievements._preReality;
   },
 
   /**
@@ -127,8 +129,11 @@ export const Achievements = {
   },
 
   get allRows() {
-    const count = Achievements.all.map(a => a.row).max();
-    return Achievements.rows(1, count);
+    if (!Achievements._allRows) {
+      const count = Achievements.all.map(a => a.row).max();
+      Achievements._allRows = Achievements.rows(1, count);
+    }
+    return Achievements._allRows;
   },
 
   get preRealityRows() {

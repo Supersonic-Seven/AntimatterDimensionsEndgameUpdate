@@ -560,13 +560,19 @@ class EPMultiplierState extends GameMechanicState {
   }
 
   get costIncreaseThresholds() {
-    return [
+    const tick = Lazy._tickCounter;
+    if (this._threshCache && this._threshTick === tick) {
+      return this._threshCache;
+    }
+    this._threshTick = tick;
+    this._threshCache = [
       DC.E100.powEffectsOf(BreakEternityUpgrade.epMultiplierDelay),
       DC.NUMMAX.powEffectsOf(BreakEternityUpgrade.epMultiplierDelay),
       DC.E1300.powEffectsOf(BreakEternityUpgrade.epMultiplierDelay),
       DC.E4000.powEffectsOf(BreakEternityUpgrade.epMultiplierDelay),
-      Decimal.pow10(1e125)
+      EP_MULT_HARD_THRESH
     ];
+    return this._threshCache;
   }
 
   costAfterCount(count) {
@@ -579,12 +585,14 @@ class EPMultiplierState extends GameMechanicState {
       const cost = Decimal.pow(multPerUpgrade[i], count).times(500);
       if (cost.lt(costThresholds[i])) return cost;
     }
-    const purchaseScale = (EndgameMastery(152).isBought && !player.disablePostReality) ? count : Decimal.pow(count, 1.2).sub(Decimal.pow(1332, 1.2)).add(1332);
+    const purchaseScale = (EndgameMastery(152).isBought && !player.disablePostReality) ? count : Decimal.pow(count, 1.2).sub(1332 ** 1.2).add(1332);
     const tempCost = DC.E3.pow(purchaseScale).times(500);
-    if (tempCost.gte("e1e125")) return DC.E30.pow(purchaseScale).times(500);
+    if (tempCost.gte(EP_MULT_HARD_THRESH)) return DC.E30.pow(purchaseScale).times(500);
     return tempCost;
   }
 }
+
+const EP_MULT_HARD_THRESH = Decimal.pow10(1e125);
 
 export const EternityUpgrade = mapGameDataToObject(
   GameDatabase.eternity.upgrades,

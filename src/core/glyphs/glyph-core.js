@@ -208,6 +208,7 @@ export const Glyphs = {
     }
     this.validate();
     EventHub.dispatch(GAME_EVENT.GLYPHS_CHANGED);
+    EventHub.dispatch(GAME_EVENT.GLYPHS_EQUIPPED_CHANGED);
   },
   // This compares targetGlyph to all the glyphs in searchList, returning a subset of them which fulfills the comparison
   // direction specified by the parameters in fuzzyMatch:

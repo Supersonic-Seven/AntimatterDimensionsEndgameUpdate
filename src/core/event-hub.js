@@ -1,6 +1,7 @@
 window.EventHub = class EventHub {
   constructor() {
     this._handlers = {};
+    this._pausedUpdates = new Map();
   }
 
   on(event, fn, target) {
@@ -12,7 +13,36 @@ window.EventHub = class EventHub {
     handlers.push({ fn, target });
   }
 
+  pauseUpdate(target) {
+    const handlers = this._handlers[GAME_EVENT.UPDATE];
+    if (!handlers || handlers.length === 0) return;
+    const paused = [];
+    const remaining = [];
+    for (let i = 0; i < handlers.length; i++) {
+      if (handlers[i].target === target) paused.push(handlers[i]);
+      else remaining.push(handlers[i]);
+    }
+    if (paused.length === 0) return;
+    this._handlers[GAME_EVENT.UPDATE] = remaining;
+    const prev = this._pausedUpdates.get(target);
+    if (prev) prev.push(...paused);
+    else this._pausedUpdates.set(target, paused);
+  }
+
+  resumeUpdate(target) {
+    const paused = this._pausedUpdates.get(target);
+    if (!paused || paused.length === 0) return;
+    this._pausedUpdates.delete(target);
+    let handlers = this._handlers[GAME_EVENT.UPDATE];
+    if (handlers === undefined) {
+      handlers = [];
+      this._handlers[GAME_EVENT.UPDATE] = handlers;
+    }
+    handlers.push(...paused);
+  }
+
   offAll(target) {
+    this._pausedUpdates.delete(target);
     for (const handlers of Object.keys(this._handlers)) {
       this._handlers[handlers] = this._handlers[handlers]
         .filter(handler => handler.target !== target);
@@ -22,7 +52,10 @@ window.EventHub = class EventHub {
   dispatch(event, args) {
     const handlers = this._handlers[event];
     if (handlers === undefined) return;
-    for (const handler of handlers) {
+    const isTickUpdate = event === GAME_EVENT.UPDATE;
+    for (let i = 0, len = handlers.length; i < len; i++) {
+      const handler = handlers[i];
+      if (isTickUpdate && handler.target && handler.target._inactive) continue;
       handler.fn(args);
     }
   }

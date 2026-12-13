@@ -317,6 +317,7 @@ export const normalAchievements = [
     checkRequirement: () => AchievementTimers.marathon1
       .check(Currency.antimatter.productionPerSecond.gt(Currency.antimatter.value), 30),
     checkEvent: GAME_EVENT.GAME_TICK_AFTER,
+    noTickThrottle: true,
     progress: () => Achievement(44).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(AchievementTimers.marathon1.time).div(30), 0, 1)
   },
   {
@@ -1045,6 +1046,7 @@ export const normalAchievements = [
         60
       ),
     checkEvent: GAME_EVENT.GAME_TICK_AFTER,
+    noTickThrottle: true,
     progress: () => Achievement(124).isUnlocked ? DC.D1 : Decimal.clamp(new Decimal(AchievementTimers.marathon2.time).div(60), 0, 1)
   },
   {

@@ -38,7 +38,7 @@ class PerkState extends SetPurchasableMechanicState {
   }
 
   get canBeApplied() {
-    return this.isBought && !(Pelle.isDoomed && Pelle.uselessPerks.includes(this.id));
+    return this.isBought && !(Pelle.isDoomed && Pelle.uselessPerksSet.has(this.id));
   }
 
   initializeConnections() {

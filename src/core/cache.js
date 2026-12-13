@@ -11,6 +11,13 @@ class Lazy {
     return Lazy._registrar;
   }
 
+  static get tickRegistrar() {
+    if (Lazy._tickRegistrar === undefined) {
+      Lazy._tickRegistrar = [];
+    }
+    return Lazy._tickRegistrar;
+  }
+
   static registerLazy(object) {
     Lazy.registrar.push(object);
   }
@@ -18,6 +25,15 @@ class Lazy {
   static invalidateAll() {
     for (const obj of Lazy.registrar) {
       obj.invalidate();
+    }
+  }
+
+  static invalidateTick() {
+    Lazy._tickCounter++;
+    const list = Lazy._tickRegistrar;
+    if (list === undefined) return;
+    for (let i = 0; i < list.length; i++) {
+      list[i].invalidate();
     }
   }
 
@@ -35,6 +51,14 @@ class Lazy {
   /**
    * @return {Lazy}
    */
+  invalidateEveryTick() {
+    Lazy.tickRegistrar.push(this);
+    return this;
+  }
+
+  /**
+   * @return {Lazy}
+   */
   invalidateOn(...events) {
     for (const event of events) {
       EventHub.logic.on(event, () => this.invalidate());
@@ -42,6 +66,7 @@ class Lazy {
     return this;
   }
 }
+Lazy._tickCounter = 0;
 window.Lazy = Lazy;
 
 function highestInArray(array, isNum = false) {

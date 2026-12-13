@@ -36,7 +36,7 @@ export const Laitela = {
     return ImaginaryUpgrade(15).isBought;
   },
   get continuumActive() {
-    return this.continuumUnlocked && !player.auto.disableContinuum;
+    return this.continuumUnlocked && (Slabdrill.coreActive || !player.auto.disableContinuum);
   },
   setContinuum(x) {
     player.auto.disableContinuum = !x;
@@ -46,7 +46,19 @@ export const Laitela = {
       player.requirementChecks.endgame.noContinuum = false;
     }
   },
+  _matterFactorCache: new Lazy(() => Laitela._calcMatterExtraPurchaseFactor())
+    .invalidateEveryTick()
+    .invalidateOn(
+      GAME_EVENT.SINGULARITY_RESET_AFTER,
+      GAME_EVENT.REALITY_UPGRADE_BOUGHT,
+      GAME_EVENT.REALITY_RESET_AFTER,
+      GAME_EVENT.ENDGAME_RESET_AFTER,
+      GAME_EVENT.GAME_LOAD
+    ),
   get matterExtraPurchaseFactor() {
+    return this._matterFactorCache.value;
+  },
+  _calcMatterExtraPurchaseFactor() {
     if (Slabdrill.isCursed && SlabdrillUnlocks.infinityChallengeFour.isUnlocked) {
       return DC.D1.add(Slabdrill.power.max(1).log10().div(100));
     }
@@ -170,6 +182,7 @@ export const Laitela = {
     if (DualityUpgrade(15).isBought) this.celestial.hadrons.total += 1;
     if (DualityUpgrade(15).isBought) this.celestial.hadrons.light += 1;
     if (DivinityMilestone.hadronEmpowerment.isReached) this.celestial.hadrons.dark += 1;
+    this._matterFactorCache.invalidate();
     return true;
   },
   reset() {
@@ -180,6 +193,7 @@ export const Laitela = {
     Currency.unnerfedDarkMatter.reset();
     this.celestial.singularities = ExpansionPack.laitelaPack.isBought ? DC.E1 : DC.D0;
     this.celestial.singularityCapIncreases = DC.D0;
+    this._matterFactorCache.invalidate();
   },
   fullReset() {
     this.reset();

@@ -120,11 +120,25 @@ export const Effarig = {
     return countValuesFromBitmask(genEffectBitmaskTotal) + countValuesFromBitmask(nongenEffectBitmaskTotal);
   },
   get shardsGained() {
+    if (!TeresaUnlocks.effarig.canBeApplied && !EndgameMilestone.celestialEarlyUnlock.isReached) return DC.D0;
+    const tick = Lazy._tickCounter;
+    const ep = Currency.eternityPoints.value;
+    const am = player.antimatter;
+    if (this._shardsCache &&
+      this._shardsTick === tick &&
+      this._shardsEPSign === ep.sign && this._shardsEPLayer === ep.layer && this._shardsEPMag === ep.mag &&
+      this._shardsAMSign === am.sign && this._shardsAMLayer === am.layer && this._shardsAMMag === am.mag) {
+      return this._shardsCache;
+    }
     const effectAmount = ResurgenceUpgrade.rsSurge.isBought ? this.fullGlyphEffectAmount : this.glyphEffectAmount;
-    const extraBoost = (ExpansionPack.effarigPack.isBought && !player.disablePostReality) ? Decimal.log10(player.antimatter.add(10)) : DC.D1;
-    if (!TeresaUnlocks.effarig.canBeApplied && !EndgameMilestone.celestialEarlyUnlock.isReached) return new Decimal(0);
-    return Decimal.floor(Decimal.pow(Currency.eternityPoints.value.add(1).log10().div(7500), effectAmount)).times(
+    const extraBoost = (ExpansionPack.effarigPack.isBought && !player.disablePostReality) ? Decimal.log10(am.add(10)) : DC.D1;
+    const res = Decimal.floor(Decimal.pow(ep.add(1).log10().div(7500), effectAmount)).times(
       AlchemyResource.effarig.effectValue).times(extraBoost).timesEffectOf(Ra.unlocks.relicShardBoost);
+    this._shardsTick = tick;
+    this._shardsEPSign = ep.sign; this._shardsEPLayer = ep.layer; this._shardsEPMag = ep.mag;
+    this._shardsAMSign = am.sign; this._shardsAMLayer = am.layer; this._shardsAMMag = am.mag;
+    this._shardsCache = res;
+    return res;
   },
   get maxRarityBoost() {
     return 15 * (Decimal.pow(Decimal.log10(Decimal.log10(Currency.relicShards.value.plus(10))).add(1), 1.5).sub(1)).toNumber();
@@ -217,3 +231,13 @@ EventHub.logic.on(GAME_EVENT.ETERNITY_RESET_BEFORE, () => {
   if (!Effarig.isRunning) return;
   Effarig.quotes.completeEternity.show();
 });
+
+for (const ev of [
+  GAME_EVENT.GLYPHS_CHANGED,
+  GAME_EVENT.REALITY_RESET_AFTER,
+  GAME_EVENT.GAME_LOAD
+]) {
+  EventHub.logic.on(ev, () => {
+    Effarig._shardsTick = -1;
+  });
+}

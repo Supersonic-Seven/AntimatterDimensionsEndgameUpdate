@@ -21,10 +21,14 @@ export class Galaxy {
     return RealityUpgrade(21).effectOrDefault(800);
   }
   
-  static get remoteStart() {
+  static _calcRemoteStart() {
     const extraDelay = GalacticPowers.remoteGalaxyScale.isUnlocked ? GalacticPowers.remoteGalaxyScale.reward : 0;
     return (this.baseRemoteStart + Effects.sum(BreakEternityUpgrade.galaxyScaleDelay) + extraDelay) *
       (player.disablePostReality ? 1 : AlphaUnlocks.powerGalaxies.effects.buff.effectOrDefault(1));
+  }
+
+  static get remoteStart() {
+    return Galaxy._remoteStartCache.value;
   }
 
   static get remoteGalaxyStrength() {
@@ -33,7 +37,21 @@ export class Galaxy {
   }
 
   static get requirement() {
-    return this.requirementAt(player.galaxies);
+    const g = player.galaxies;
+    const tick = Lazy._tickCounter;
+    if (this._reqCache &&
+      this._reqTick === tick &&
+      this._reqSign === g.sign &&
+      this._reqLayer === g.layer &&
+      this._reqMag === g.mag) {
+      return this._reqCache;
+    }
+    this._reqTick = tick;
+    this._reqSign = g.sign;
+    this._reqLayer = g.layer;
+    this._reqMag = g.mag;
+    this._reqCache = this.requirementAt(g);
+    return this._reqCache;
   }
 
   /**
@@ -44,17 +62,19 @@ export class Galaxy {
   static buyableGalaxies(currency, currGal = player.galaxies) {
     const pow = GlyphAlteration.isAdded("power") ? getSecondaryGlyphEffect("powerpow") : 1;
     const distantStart = Galaxy.costScalingStart;
+    const remoteStart = Galaxy.remoteStart;
     const scale = Galaxy.costMult;
     let base = Galaxy.baseCost.sub(Effects.sum(InfinityUpgrade.resetBoost));
     if (InfinityChallenge(5).isCompleted) base = base.sub(1);
 
-    const firstScale = Decimal.min(Galaxy.costScalingStart, Galaxy.remoteStart);
+    const firstScale = Decimal.min(distantStart, remoteStart);
 
     if (currency.lt(Galaxy.requirementAt(firstScale).amount)) {
       return Decimal.max(currency.sub(base).div(scale).floor().add(1), currGal);
     }
 
-    if (currency.lt(Galaxy.requirementAt(Galaxy.remoteStart).amount)) {
+    const remoteReq = Galaxy.requirementAt(remoteStart).amount;
+    if (currency.lt(remoteReq)) {
       const a = new Decimal(1);
       const b = new Decimal(scale).add(1).sub(distantStart * 2);
       const c = base.add(new Decimal(Math.pow(distantStart, 2) - distantStart - scale)).sub(currency.div(pow));
@@ -62,29 +82,54 @@ export class Galaxy {
       return Decimal.max(quad, currGal);
     }
 
-    if (Galaxy.requirementAt(Galaxy.remoteStart).amount.lt(currency)) {
-      let estimate = new Decimal(Decimal.log(currency.div(Galaxy.requirementAt(Galaxy.remoteStart).amount), Galaxy.remoteGalaxyStrength))
-        .add(Galaxy.remoteStart).floor();
-      if (Galaxy.requirementAt(estimate).amount.lte(currency) && Galaxy.requirementAt(estimate.add(1)).amount.gt(currency)) {
+    if (remoteReq.lt(currency)) {
+      const remoteStrength = Galaxy.remoteGalaxyStrength;
+      let estimate = new Decimal(Decimal.log(currency.div(remoteReq), remoteStrength))
+        .add(remoteStart).floor();
+      let estReq = Galaxy.requirementAt(estimate).amount;
+      let nextReq = Galaxy.requirementAt(estimate.add(1)).amount;
+      // In late game, galaxy counts lose +1 float64 precision (estimate.add(1).eq(estimate));
+      // break early so while loops do not spin uselessly on Galaxy.requirementAt()
+      if (estimate.add(1).eq(estimate)) {
+        if (estReq.neq(currency)) {
+          estimate = estimate.add(new Decimal(Decimal.log(currency.div(estReq), remoteStrength))).floor();
+        }
+        return Decimal.max(estimate, currGal);
+      }
+      if (estReq.lte(currency) && nextReq.gt(currency)) {
         return Decimal.max(estimate.add(1), currGal);
       }
       let n = 0;
-      while (n < 20 && !(Galaxy.requirementAt(estimate).amount.lte(currency) && Galaxy.requirementAt(estimate.add(1)).amount.gt(currency))) {
-        estimate = estimate.add(new Decimal(Decimal.log(currency.div(Galaxy.requirementAt(estimate).amount), Galaxy.remoteGalaxyStrength)));
+      while (n < 20 && !(estReq.lte(currency) && nextReq.gt(currency))) {
+        const prevEst = estimate;
+        estimate = estimate.add(new Decimal(Decimal.log(currency.div(estReq), remoteStrength)));
+        if (estimate.eq(prevEst)) break;
+        estReq = Galaxy.requirementAt(estimate).amount;
+        nextReq = Galaxy.requirementAt(estimate.add(1)).amount;
         n++;
       }
+      estimate = estimate.floor();
+      estReq = Galaxy.requirementAt(estimate).amount;
+      nextReq = Galaxy.requirementAt(estimate.add(1)).amount;
       let x = 0;
-      if (Galaxy.requirementAt(estimate).amount.lte(currency) && Galaxy.requirementAt(estimate.add(1)).amount.gt(currency)) return Decimal.max(estimate.add(1), currGal);
-      if (Galaxy.requirementAt(estimate.add(1)).amount.lte(currency)) {
-        while (x < 50) {
-          estimate = estimate.add(1);
+      if (estReq.lte(currency) && nextReq.gt(currency)) return Decimal.max(estimate.add(1), currGal);
+      if (nextReq.lte(currency)) {
+        while (x < 50 && nextReq.lte(currency)) {
+          const next = estimate.add(1);
+          // Exit early if float64 precision is exhausted and add(1) no longer changes estimate
+          if (next.eq(estimate)) break;
+          estimate = next;
+          nextReq = Galaxy.requirementAt(estimate.add(1)).amount;
           x++;
         }
         return Decimal.max(estimate.add(1), currGal);
       }
-      if (Galaxy.requirementAt(estimate).amount.gt(currency)) {
-        while (x < 50) {
-          estimate = estimate.sub(1);
+      if (estReq.gt(currency)) {
+        while (x < 50 && estReq.gt(currency)) {
+          const next = estimate.sub(1);
+          if (next.eq(estimate)) break;
+          estimate = next;
+          estReq = Galaxy.requirementAt(estimate).amount;
           x++;
         }
         return Decimal.max(estimate.add(1), currGal);
@@ -99,18 +144,25 @@ export class Galaxy {
   }
 
   static requirementAt(galaxies) {
-    const equivGal = Decimal.min(Galaxy.remoteStart, galaxies);
+    const remoteStart = Galaxy.remoteStart;
+    const galDec = new Decimal(galaxies);
+    const equivGal = Decimal.min(remoteStart, galDec);
     let amount = Galaxy.baseCost.add((equivGal.times(Galaxy.costMult)));
-    const type = Galaxy.typeAt(galaxies);
+    const galaxyCostScalingStart = this.costScalingStart;
+    let type = GALAXY_TYPE.NORMAL;
+    if (galDec.gte(remoteStart)) {
+      type = GALAXY_TYPE.REMOTE;
+    } else if (EternityChallenge(5).isRunning || galDec.gte(galaxyCostScalingStart)) {
+      type = GALAXY_TYPE.DISTANT;
+    }
 
     if (type === GALAXY_TYPE.DISTANT || type === GALAXY_TYPE.REMOTE) {
-      const galaxyCostScalingStart = this.costScalingStart;
       const galaxiesAfterDistant = Decimal.clampMin(equivGal.sub(galaxyCostScalingStart).add(1), 0);
       amount = amount.add(Decimal.pow(galaxiesAfterDistant, 2).add(galaxiesAfterDistant));
     }
 
     if (type === GALAXY_TYPE.REMOTE) {
-      amount = amount.times(Decimal.pow(Galaxy.remoteGalaxyStrength, new Decimal(galaxies).sub(Galaxy.remoteStart - 1)));
+      amount = amount.times(Decimal.pow(Galaxy.remoteGalaxyStrength, galDec.sub(remoteStart - 1)));
     }
 
     amount = amount.sub(Effects.sum(InfinityUpgrade.resetBoost));
@@ -123,9 +175,13 @@ export class Galaxy {
     return new GalaxyRequirement(tier, amount);
   }
 
-  static get costMult() {
+  static _calcCostMult() {
     return Effects.min(NormalChallenge(10).isRunning ? 90 : 60, TimeStudy(42)) *
       (GalacticPowers.galaxyScaling.isUnlocked ? GalacticPowers.galaxyScaling.reward : 1) * (Slabdrill.isCursed ? 7.5 : 1);
+  }
+
+  static get costMult() {
+    return Galaxy._costMultCache.value;
   }
 
   static get baseCost() {
@@ -156,7 +212,7 @@ export class Galaxy {
     return null;
   }
 
-  static get costScalingStart() {
+  static _calcCostScalingStart() {
     if (SlabdrillUnlocks.galaxy.isUnlocked) return GlyphSacrifice.power.effectValue.toNumber() +
       BreakEternityUpgrade.galaxyScaleDelay.effectOrDefault(0);
     const extraDelay = Alpha.isRunning ? 0 : BreakEternityUpgrade.galaxyScaleDelay.effectOrDefault(0);
@@ -166,6 +222,10 @@ export class Galaxy {
       TimeStudy(224),
       EternityChallenge(5).reward,
     ) + extraDelay) * (player.disablePostReality ? 1 : AlphaUnlocks.powerGalaxies.effects.buff.effectOrDefault(1));
+  }
+
+  static get costScalingStart() {
+    return Galaxy._costScalingStartCache.value;
   }
 
   static get type() {
@@ -182,6 +242,44 @@ export class Galaxy {
     return GALAXY_TYPE.NORMAL;
   }
 }
+
+Galaxy._remoteStartCache = new Lazy(() => Galaxy._calcRemoteStart())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.GALAXY_RESET_AFTER,
+    GAME_EVENT.ETERNITY_RESET_AFTER,
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GAME_LOAD
+  );
+
+Galaxy._costMultCache = new Lazy(() => Galaxy._calcCostMult())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.GALAXY_RESET_AFTER,
+    GAME_EVENT.ETERNITY_RESET_AFTER,
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GAME_LOAD
+  );
+
+Galaxy._costScalingStartCache = new Lazy(() => Galaxy._calcCostScalingStart())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.GALAXY_RESET_AFTER,
+    GAME_EVENT.ETERNITY_RESET_AFTER,
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GLYPH_SACRIFICED,
+    GAME_EVENT.GAME_LOAD
+  );
+
+Galaxy.invalidateCaches = function() {
+  Galaxy._remoteStartCache.invalidate();
+  Galaxy._costMultCache.invalidate();
+  Galaxy._costScalingStartCache.invalidate();
+  Galaxy._reqCache = null;
+};
 
 function galaxyReset() {
   EventHub.dispatch(GAME_EVENT.GALAXY_RESET_BEFORE);
@@ -248,6 +346,7 @@ function maxBuyGalaxies(limit = DC.BEMAX) {
   const newGalaxies = Decimal.clampMax(
     Galaxy.buyableGalaxies(Decimal.round(dim.totalAmount)),
     limit);
+  if (newGalaxies.lte(player.galaxies)) return false;
   if (Notations.current === Notation.emoji) {
     player.requirementChecks.permanent.emojiGalaxies += newGalaxies.sub(player.galaxies).toNumber();
   }

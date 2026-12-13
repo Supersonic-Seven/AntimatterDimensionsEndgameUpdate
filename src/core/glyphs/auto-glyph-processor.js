@@ -275,7 +275,53 @@ function getGlyphLevelSources() {
   };
 }
 
+let _glyphInputsCache = null;
+let _glyphInputsTick = -1;
+let _glyphInputsEpoch = -1;
+let _glyphInputsWEP = -1;
+let _glyphInputsWRepl = -1;
+let _glyphInputsWDT = -1;
+let _glyphInputsWEter = -1;
+let _glyphInputsEPLayer = 0;
+let _glyphInputsEPMag = 0;
+let _glyphInputsReplLayer = 0;
+let _glyphInputsReplMag = 0;
+let _glyphInputsDTLayer = 0;
+let _glyphInputsDTMag = 0;
+let _glyphInputsEterLayer = 0;
+let _glyphInputsEterMag = 0;
+let _glyphInputsCurEpoch = 0;
+
+for (const ev of [
+  GAME_EVENT.GLYPHS_CHANGED,
+  GAME_EVENT.REALITY_RESET_AFTER,
+  GAME_EVENT.GAME_LOAD
+]) {
+  EventHub.logic.on(ev, () => {
+    _glyphInputsCurEpoch++;
+  });
+}
+
 export function getGlyphLevelInputs() {
+  const tick = Lazy._tickCounter;
+  const weights = player.celestials.effarig.glyphWeights;
+  const ep = Currency.eternityPoints.value;
+  const repl = Replicanti.amount;
+  const dt = Currency.dilatedTime.value;
+  const eter = Currency.eternities.value;
+  if (_glyphInputsCache !== null &&
+    _glyphInputsTick === tick &&
+    _glyphInputsEpoch === _glyphInputsCurEpoch &&
+    _glyphInputsWEP === weights.ep &&
+    _glyphInputsWRepl === weights.repl &&
+    _glyphInputsWDT === weights.dt &&
+    _glyphInputsWEter === weights.eternities &&
+    _glyphInputsEPLayer === ep.layer && _glyphInputsEPMag === ep.mag &&
+    _glyphInputsReplLayer === repl.layer && _glyphInputsReplMag === repl.mag &&
+    _glyphInputsDTLayer === dt.layer && _glyphInputsDTMag === dt.mag &&
+    _glyphInputsEterLayer === eter.layer && _glyphInputsEterMag === eter.mag) {
+    return _glyphInputsCache;
+  }
   const sources = getGlyphLevelSources();
   const staticFactors = GameCache.staticGlyphWeights.value;
   // If the nomial blend of inputs is a * b * c * d, then the contribution can be tuend by
@@ -304,7 +350,6 @@ export function getGlyphLevelInputs() {
   // 100000, 100, 100, 100 with weights of 0, 1, 0, 0 results in 1.49e-5
   // For display purposes, each term is divided independently by s.
   const preScale = 5;
-  const weights = player.celestials.effarig.glyphWeights;
   const adjustFactor = (source, weight) => {
     const input = source.value;
     const powEffect = Math.pow(4 * weight, blendExp);
@@ -336,12 +381,13 @@ export function getGlyphLevelInputs() {
     const excess = level.sub(begin).div(rate);
     return Decimal.pow(excess.times(4).add(1), 1 / mag).sub(1).times(rate).times(0.5).add(begin);
   };
-  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.instability, 500 * EndgameMastery(274).effectOrDefault(1), 2);
-  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.hyperInstability, 400 * EndgameMastery(274).effectOrDefault(1), 2);
-  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.extremeInstability, ((EndgameUpgrade(13).isBought && !player.disablePostReality) ? 5 : 1) * EndgameMastery(274).effectOrDefault(1), 2);
-  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.immenseInstability, 1 * EndgameMastery(274).effectOrDefault(1), 2);
-  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.extensiveInstability, 0.1 * EndgameMastery(274).effectOrDefault(1), 2);
-  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.prodigiousInstability, ((DivinityMilestone.finalRebirth.isReached && !player.disablePostReality) ? 0.001 : 0.00001) * EndgameMastery(274).effectOrDefault(1), 2);
+  const em274 = EndgameMastery(274).effectOrDefault(1);
+  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.instability, 500 * em274, 2);
+  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.hyperInstability, 400 * em274, 2);
+  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.extremeInstability, ((EndgameUpgrade(13).isBought && !player.disablePostReality) ? 5 : 1) * em274, 2);
+  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.immenseInstability, 1 * em274, 2);
+  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.extensiveInstability, 0.1 * em274, 2);
+  scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.prodigiousInstability, ((DivinityMilestone.finalRebirth.isReached && !player.disablePostReality) ? 0.001 : 0.00001) * em274, 2);
   scaledLevel = instabilitySoftcap(scaledLevel, staticFactors.ultimateInstability, 1024, 1024);
 
   const scalePenalty = scaledLevel.gt(0) ? baseLevel.div(scaledLevel) : DC.D1;
@@ -351,7 +397,7 @@ export function getGlyphLevelInputs() {
   const postInstabilityMult = Effects.product(EndgameUpgrade(25), Ra.unlocks.glyphLevelBuff);
   baseLevel = baseLevel.times(postInstabilityMult);
   scaledLevel = scaledLevel.times(postInstabilityMult);
-  return {
+  const res = {
     ep: sources.ep,
     repl: sources.repl,
     dt: sources.dt,
@@ -366,6 +412,18 @@ export function getGlyphLevelInputs() {
     rawLevel: baseLevel,
     actualLevel: Decimal.max(1, scaledLevel),
   };
+  _glyphInputsTick = tick;
+  _glyphInputsEpoch = _glyphInputsCurEpoch;
+  _glyphInputsWEP = weights.ep;
+  _glyphInputsWRepl = weights.repl;
+  _glyphInputsWDT = weights.dt;
+  _glyphInputsWEter = weights.eternities;
+  _glyphInputsEPLayer = ep.layer; _glyphInputsEPMag = ep.mag;
+  _glyphInputsReplLayer = repl.layer; _glyphInputsReplMag = repl.mag;
+  _glyphInputsDTLayer = dt.layer; _glyphInputsDTMag = dt.mag;
+  _glyphInputsEterLayer = eter.layer; _glyphInputsEterMag = eter.mag;
+  _glyphInputsCache = res;
+  return res;
 }
 
 // Calculates glyph weights which don't change over the course of a reality unless particular events occur; this is

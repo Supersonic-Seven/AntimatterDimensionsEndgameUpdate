@@ -51,6 +51,19 @@ const disabledMechanicUnlocks = {
   timeTheorems: () => ({})
 };
 
+const INACTIVE_SPECIAL_GLYPH_EFFECT = Object.freeze({
+  isUnlocked: false,
+  description: Object.freeze([]),
+  hasCappedEffect: false,
+  infinity: DC.D1,
+  time: DC.D1,
+  replication: DC.D1,
+  dilation: DC.D1,
+  power: 1,
+  companion: 1,
+  isScaling: () => false
+});
+
 export const Pelle = {
   symbol: "♅",
   // Suppress the randomness for this form
@@ -287,12 +300,30 @@ export const Pelle = {
     return remainingAchs;
   },
 
+  get disabledAchievementsSet() {
+    const tick = Lazy._tickCounter;
+    if (this._daTick !== tick || !this._daSet) {
+      this._daSet = new Set(this.disabledAchievements);
+      this._daTick = tick;
+    }
+    return this._daSet;
+  },
+
   get uselessInfinityUpgrades() {
     let remainingInfUpgs = [];
     if (!PelleDestructionUpgrade.passiveIPGen.canBeApplied) remainingInfUpgs.push("passiveGen");
     if (!PelleDestructionUpgrade.passiveInfGen.canBeApplied) remainingInfUpgs.push("infinitiedGeneration");
     if (!PelleDestructionUpgrade.x2IPUpgrade.canBeApplied) remainingInfUpgs.push("ipMult");
     return remainingInfUpgs;
+  },
+
+  get uselessInfinityUpgradesSet() {
+    const tick = Lazy._tickCounter;
+    if (this._uiuTick !== tick || !this._uiuSet) {
+      this._uiuSet = new Set(this.uselessInfinityUpgrades);
+      this._uiuTick = tick;
+    }
+    return this._uiuSet;
   },
 
   get uselessTimeStudies() {
@@ -312,6 +343,17 @@ export const Pelle = {
     if (!PelleDestructionUpgrade.timestudy192.canBeApplied) remainingTSs.push(192);
     if (!PelleDestructionUpgrade.timestudy213.canBeApplied) remainingTSs.push(213);
     return remainingTSs;
+  },
+
+  // Time Studies check disabled status on every update; cache uselessTimeStudies
+  // as a Set per tick for O(1) lookup instead of O(n) scans
+  get uselessTimeStudiesSet() {
+    const tick = Lazy._tickCounter;
+    if (this._utsTick !== tick || !this._utsSet) {
+      this._utsSet = new Set(this.uselessTimeStudies);
+      this._utsTick = tick;
+    }
+    return this._utsSet;
   },
 
   get disabledRUPGs() {
@@ -337,6 +379,15 @@ export const Pelle = {
     if (!PelleRealityUpgrade.replicativeRapidity.canBeApplied) remainingRUs.push(23);
     if (!PelleRealityUpgrade.syntheticSymbolism.canBeApplied) remainingRUs.push(24);
     return remainingRUs;
+  },
+
+  get disabledRUPGsSet() {
+    const tick = Lazy._tickCounter;
+    if (this._druTick !== tick || !this._druSet) {
+      this._druSet = new Set(this.disabledRUPGs);
+      this._druTick = tick;
+    }
+    return this._druSet;
   },
 
   get uselessPerks() {
@@ -378,33 +429,53 @@ export const Pelle = {
     return remainingPerks;
   },
 
+  get uselessPerksSet() {
+    const tick = Lazy._tickCounter;
+    if (this._upTick !== tick || !this._upSet) {
+      this._upSet = new Set(this.uselessPerks);
+      this._upTick = tick;
+    }
+    return this._upSet;
+  },
+
   get specialGlyphEffect() {
     const isUnlocked = this.isDoomed && PelleRifts.chaos.milestones[1].canBeApplied;
-    const description = this.getSpecialGlyphEffectDescriptionList(this.getAllActive);
+    if (!isUnlocked) return INACTIVE_SPECIAL_GLYPH_EFFECT;
+    const tick = Lazy._tickCounter;
+    if (this._sgeTick === tick && this._sgeCache) {
+      return this._sgeCache;
+    }
+    const activeMap = this.getAllActive;
     const activeCount = type => {
-      if (!isUnlocked) return 0;
-      const count = this.getAllActive.get(type);
+      const count = activeMap.get(type);
       return count === undefined ? 0 : count;
     };
     const PGEC = this.isPelleGlyphEffectCapped;
-    return {
-      isUnlocked,
-      description,
-      hasCappedEffect: PGEC("infinity") || PGEC("time") || PGEC("replication") || PGEC("dilation") || PGEC("power"),
-      infinity: this.calculatePelleInfinity(activeCount("infinity")),
-      time: this.calculatePelleTime(activeCount("time")),
-      replication: this.calculatePelleReplication(activeCount("replication")),
-      dilation: this.calculatePelleDilation(activeCount("dilation")),
-      power: this.calculatePellePower(activeCount("power")),
-      companion: activeCount("companion") > 0
-        ? 1.34 * activeCount("companion")
-        : 1,
-      isScaling: () => {
-        const include = type => this.getAllActive.get(type) !== undefined;
-        if (include("infinity") || include("time") || include("replication") || include("dilation")) return true;
-        return false;
+    const infCount = activeCount("infinity");
+    const timeCount = activeCount("time");
+    const repCount = activeCount("replication");
+    const dilCount = activeCount("dilation");
+    const powCount = activeCount("power");
+    const compCount = activeCount("companion");
+    const cached = {
+      isUnlocked: true,
+      _desc: null,
+      get description() {
+        if (this._desc === null) this._desc = Pelle.getSpecialGlyphEffectDescriptionList(activeMap);
+        return this._desc;
       },
+      hasCappedEffect: PGEC("infinity") || PGEC("time") || PGEC("replication") || PGEC("dilation") || PGEC("power"),
+      infinity: this.calculatePelleInfinity(infCount),
+      time: this.calculatePelleTime(timeCount),
+      replication: this.calculatePelleReplication(repCount),
+      dilation: this.calculatePelleDilation(dilCount),
+      power: this.calculatePellePower(powCount),
+      companion: compCount > 0 ? 1.34 * compCount : 1,
+      isScaling: () => infCount > 0 || timeCount > 0 || repCount > 0 || dilCount > 0,
     };
+    this._sgeTick = tick;
+    this._sgeCache = cached;
+    return cached;
   },
   isPelleGlyphEffectCapped(type) {
     const activeCount = t => {
@@ -510,9 +581,24 @@ export const Pelle = {
   },
 
   get remnantsGain() {
-    let am = this.cel.records.totalEndgameAntimatter.plus(1).log10();
-    let ip = this.cel.records.totalInfinityPoints.plus(1).log10();
-    let ep = this.cel.records.totalEternityPoints.plus(1).log10();
+    const tick = Lazy._tickCounter;
+    const rec = this.cel.records;
+    const rawAM = rec.totalEndgameAntimatter;
+    const rawIP = rec.totalInfinityPoints;
+    const rawEP = rec.totalEternityPoints;
+    const rem = this.cel.remnants;
+    if (this._rgCache &&
+      this._rgTick === tick &&
+      this._rgAMSign === rawAM.sign && this._rgAMLayer === rawAM.layer && this._rgAMMag === rawAM.mag &&
+      this._rgIPSign === rawIP.sign && this._rgIPLayer === rawIP.layer && this._rgIPMag === rawIP.mag &&
+      this._rgEPSign === rawEP.sign && this._rgEPLayer === rawEP.layer && this._rgEPMag === rawEP.mag &&
+      this._rgRemSign === rem.sign && this._rgRemLayer === rem.layer && this._rgRemMag === rem.mag) {
+      return this._rgCache;
+    }
+
+    let am = rawAM.plus(1).log10();
+    let ip = rawIP.plus(1).log10();
+    let ep = rawEP.plus(1).log10();
 
     if (PelleStrikes.dilation.hasStrike) {
       am = am.times(500);
@@ -520,21 +606,24 @@ export const Pelle = {
       ep = ep.times(5);
     }
 
-    if (EndgameMastery(61).isBought && !player.disablePostReality) {
+    const useNew = EndgameMastery(61).isBought && !player.disablePostReality;
+    if (useNew) {
       am = am.times(10000);
       ip = ip.times(500);
       ep = ep.times(25);
     }
 
-    const gainOld = Decimal.pow((Decimal.log10(am.add(2)).add(Decimal.log10(ip.add(2))).add(Decimal.log10(ep.add(2)))).div(1.7), 8);
+    const logSum = Decimal.log10(am.add(2)).add(Decimal.log10(ip.add(2))).add(Decimal.log10(ep.add(2)));
+    const gain = useNew ? Decimal.pow(logSum.div(1.6), 8.2) : Decimal.pow(logSum.div(1.7), 8);
+    const res = gain.lt(1) ? gain : Decimal.floor(gain.sub(rem));
 
-    const gainNew = Decimal.pow((Decimal.log10(am.add(2)).add(Decimal.log10(ip.add(2))).add(Decimal.log10(ep.add(2)))).div(1.6), 8.2);
-
-    const gainNewer = Decimal.pow((Decimal.log10(am.add(2)).add(Decimal.log10(ip.add(2))).add(Decimal.log10(ep.add(2)))).div(1.2), 8.5);
-
-    const gain = false ? gainNewer : ((EndgameMastery(61).isBought && !player.disablePostReality) ? gainNew : gainOld);
-
-    return gain.lt(1) ? gain : Decimal.floor(gain.sub(this.cel.remnants));
+    this._rgTick = tick;
+    this._rgAMSign = rawAM.sign; this._rgAMLayer = rawAM.layer; this._rgAMMag = rawAM.mag;
+    this._rgIPSign = rawIP.sign; this._rgIPLayer = rawIP.layer; this._rgIPMag = rawIP.mag;
+    this._rgEPSign = rawEP.sign; this._rgEPLayer = rawEP.layer; this._rgEPMag = rawEP.mag;
+    this._rgRemSign = rem.sign; this._rgRemLayer = rem.layer; this._rgRemMag = rem.mag;
+    this._rgCache = res;
+    return res;
   },
 
   realityShardGain(remnants) {
@@ -625,17 +714,36 @@ export const Pelle = {
   },
 
   get getAllActive() {
+    const tick = Lazy._tickCounter;
+    if (this._allActiveTick === tick && this._allActiveMap) {
+      return this._allActiveMap;
+    }
     const map = new Map();
-    Glyphs.active.forEach(glyph => {
+    const active = Glyphs.active;
+    for (let idx = 0; idx < active.length; idx++) {
+      const glyph = active[idx];
       if (glyph) {
         const i = map.get(glyph.type);
-        if (i === undefined) map.set(glyph.type, 1);
-        else map.set(glyph.type, i + 1);
+        map.set(glyph.type, i === undefined ? 1 : i + 1);
       }
-    });
+    }
+    this._allActiveTick = tick;
+    this._allActiveMap = map;
     return map;
   }
 };
+
+for (const ev of [
+  GAME_EVENT.GLYPHS_CHANGED,
+  GAME_EVENT.GLYPHS_EQUIPPED_CHANGED,
+  GAME_EVENT.GAME_LOAD
+]) {
+  EventHub.logic.on(ev, () => {
+    Pelle._allActiveTick = -1;
+    Pelle._sgeTick = -1;
+    Pelle._rgTick = -1;
+  });
+}
 
 EventHub.logic.on(GAME_EVENT.ARMAGEDDON_AFTER, () => {
   if (Currency.remnants.gte(1)) {
@@ -666,28 +774,35 @@ EventHub.logic.on(GAME_EVENT.GAME_TICK_AFTER, () => {
   if (player.celestials.pelle.records.totalEndgameAntimatter.gte(DC.E9E15) && player.endgames >= 1) Pelle.quotes.end2.show();
 });
 EventHub.logic.on(GAME_EVENT.GAME_TICK_AFTER, () => {
-  if (Pelle.isDoomed && (PelleAchievementUpgrade.all.filter(u => u.canBeApplied).length >= 1 || PelleDestructionUpgrade.all.filter(u => u.canBeApplied).length >= 1)) {
+  if (!Pelle.isDoomed) return;
+  if (!Pelle.quotes.disable.isUnlocked &&
+      (PelleAchievementUpgrade.all.some(u => u.canBeApplied) || PelleDestructionUpgrade.all.some(u => u.canBeApplied))) {
     Pelle.quotes.disable.show();
   }
-  if (Pelle.isDoomed && PelleDestructionUpgrade.disableGalaxyNerf.canBeApplied) {
+  if (!Pelle.quotes.galaxyDebuffDisable.isUnlocked && PelleDestructionUpgrade.disableGalaxyNerf.canBeApplied) {
     Pelle.quotes.galaxyDebuffDisable.show();
   }
-  if (Pelle.isDoomed && Achievement(196).isUnlocked) {
+  if (!Pelle.quotes.allPelleAchs.isUnlocked && Achievement(196).isUnlocked) {
     Pelle.quotes.allPelleAchs.show();
   }
-  if (Pelle.isDoomed && Achievement(204).isUnlocked) {
+  if (!Pelle.quotes.allPelleNerfs.isUnlocked && Achievement(204).isUnlocked) {
     Pelle.quotes.allPelleNerfs.show();
   }
 });
 EventHub.logic.on(GAME_EVENT.GAME_TICK_AFTER, () => {
-  if (PelleStrikeUpgrade.all.filter(u => u.canBeApplied).length >= 1) Pelle.quotes.strikeDisable1.show();
-  if (PelleStrikeUpgrade.all.filter(u => u.canBeApplied).length >= 2) Pelle.quotes.strikeDisable2.show();
-  if (PelleStrikeUpgrade.all.filter(u => u.canBeApplied).length >= 3) Pelle.quotes.strikeDisable3.show();
-  if (PelleStrikeUpgrade.all.filter(u => u.canBeApplied).length >= 4) Pelle.quotes.strikeDisable4.show();
-  if (PelleStrikeUpgrade.all.filter(u => u.canBeApplied).length >= 5) Pelle.quotes.strikeDisable5.show();
+  if (!PlayerProgress.endgameUnlocked() || Pelle.quotes.strikeDisable5.isUnlocked) return;
+  const count = PelleStrikeUpgrade.all.countWhere(u => u.canBeApplied);
+  if (count >= 1) Pelle.quotes.strikeDisable1.show();
+  if (count >= 2) Pelle.quotes.strikeDisable2.show();
+  if (count >= 3) Pelle.quotes.strikeDisable3.show();
+  if (count >= 4) Pelle.quotes.strikeDisable4.show();
+  if (count >= 5) Pelle.quotes.strikeDisable5.show();
 });
 EventHub.logic.on(GAME_EVENT.GAME_TICK_AFTER, () => {
-  if (Glyphs.activeWithoutCompanion.length > 0) player.requirementChecks.endgame.noGlyphsDoomed = false;
+  if (Pelle.isDoomed && player.requirementChecks.endgame.noGlyphsDoomed &&
+    Glyphs.activeWithoutCompanion.length > 0) {
+    player.requirementChecks.endgame.noGlyphsDoomed = false;
+  }
 });
 
 export class RebuyablePelleUpgradeState extends RebuyableMechanicState {

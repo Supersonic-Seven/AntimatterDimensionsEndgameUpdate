@@ -755,23 +755,48 @@ export const AutomatorCommands = [
     },
     compile: ctx => {
       const presetIndex = ctx.$presetIndex;
+      let cachedPresetStr;
+      let cachedKey;
+      let cachedTree;
+      let cachedTreeTick = -1;
       return () => {
-        const imported = new TimeStudyTree(player.timestudy.presets[presetIndex - 1].studies);
+        const presetStr = player.timestudy.presets[presetIndex - 1].studies;
+        const ecSpec = presetStr.split("|")[1];
+        const ecId = ecSpec ? parseInt(ecSpec, 10) : 0;
+        const ecDynamic = ecId > 0 && !Perk.studyECRequirement.isBought &&
+          !TimeStudy.eternityChallenge(ecId).isBought;
+        if (ecDynamic || cachedPresetStr !== presetStr || cachedTreeTick !== Lazy._tickCounter) {
+          const hardV = Ra.unlocks.unlockHardV.canBeApplied && !player.disablePostReality
+            ? Ra.unlocks.unlockHardV.effectOrDefault(0)
+            : -1;
+          const cacheKey = `${V.spaceTheorems}|${VUnlocks.raUnlock.effectOrDefault(0)}|${DilationUpgrade.timeStudySplit.isBought}|${hardV}|${Pelle.isDoomed}|${PelleDestructionUpgrade.spaceTheorems.canBeApplied}|${Perk.studyECRequirement.isBought}`;
+          if (ecDynamic || cachedPresetStr !== presetStr || cachedKey !== cacheKey) {
+            cachedPresetStr = presetStr;
+            cachedKey = cacheKey;
+            cachedTree = new TimeStudyTree(presetStr);
+          }
+          cachedTreeTick = ecDynamic ? -1 : Lazy._tickCounter;
+        }
+        const imported = cachedTree;
         const beforeCount = GameCache.currentStudyTree.value.purchasedStudies.length;
         TimeStudyTree.commitToGameState(imported.purchasedStudies, true, imported.startEC);
         const afterCount = GameCache.currentStudyTree.value.purchasedStudies.length;
         // Check if there are still any unbought studies from the preset after attempting to commit it all;
         // if there are then we keep trying on this line until there aren't, unless we are given nowait
-        const missingStudyCount = imported.purchasedStudies
-          .filter(s => !GameCache.currentStudyTree.value.purchasedStudies.includes(s)).length;
+        let missingStudyCount = 0;
+        for (let i = 0; i < imported.purchasedStudies.length; i++) {
+          if (!imported.purchasedStudies[i].isBought) missingStudyCount++;
+        }
 
         const presetRepresentation = ctx.Name ? ctx.Name[0].image : ctx.Id[0].image;
 
-        if (missingStudyCount === 0) {
-          AutomatorData.logCommandEvent(`Fully loaded study preset ${presetRepresentation}`, ctx.startLine);
-        } else if (afterCount > beforeCount) {
-          AutomatorData.logCommandEvent(`Partially loaded study preset ${presetRepresentation}
-            (missing ${quantifyInt("study", missingStudyCount)})`, ctx.startLine);
+        if (player.options.automatorEvents.maxEntries > 0) {
+          if (missingStudyCount === 0) {
+            AutomatorData.logCommandEvent(`Fully loaded study preset ${presetRepresentation}`, ctx.startLine);
+          } else if (afterCount > beforeCount) {
+            AutomatorData.logCommandEvent(`Partially loaded study preset ${presetRepresentation}
+              (missing ${quantifyInt("study", missingStudyCount)})`, ctx.startLine);
+          }
         }
         return ctx.Nowait !== undefined || missingStudyCount === 0
           ? AUTOMATOR_COMMAND_STATUS.NEXT_INSTRUCTION

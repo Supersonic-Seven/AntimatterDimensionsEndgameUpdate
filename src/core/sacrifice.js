@@ -1,3 +1,15 @@
+const SACRIFICE_CLAMP = Decimal.pow10(1e25);
+
+function getSacrificeGainAmount() {
+  const base = Slabdrill.isCursed ? player.antimatter : AntimatterDimension(1).amount;
+  const effective = Slabdrill.isCursed
+    ? base.min(DC.NUMMAX.pow(1000)).times(base.div(DC.NUMMAX.pow(1000)).max(1).pow(0.1))
+    : base;
+  return effective.clampMax(SACRIFICE_CLAMP).pow(
+    Decimal.max(Decimal.pow(2, Decimal.log10(Decimal.log10(base).div(1e25))), 1)
+  );
+}
+
 export class Sacrifice {
   // This is tied to the "buying an 8th dimension" achievement in order to hide it from new players before they reach
   // sacrifice for the first time.
@@ -72,7 +84,7 @@ export class Sacrifice {
   }
 
   static get nextBoost() {
-    const nd1Amount = (Slabdrill.isCursed ? player.antimatter.min(DC.NUMMAX.pow(1000)).times(player.antimatter.div(DC.NUMMAX.pow(1000)).max(1).pow(0.1)) : AntimatterDimension(1).amount).clampMax(Decimal.pow(10, 1e25)).pow(Decimal.max(Decimal.pow(2, Decimal.log10(Decimal.log10((Slabdrill.isCursed ? player.antimatter : AntimatterDimension(1).amount)).div(1e25))), 1));
+    const nd1Amount = getSacrificeGainAmount();
     if (nd1Amount.eq(0)) return DC.D1;
     const sacrificed = player.sacrificed.clampMin(1);
     let prePowerSacrificeMult;
@@ -121,6 +133,7 @@ export class Sacrifice {
 }
 
 export function sacrificeReset() {
+  const nextBoost = Sacrifice.nextBoost;
   if (!Sacrifice.canSacrifice) return false;
   if ((!player.break || (!InfinityChallenge.isRunning && NormalChallenge.isRunning)) &&
     Currency.antimatter.gt(DC.NUMMAX)) return false;
@@ -131,9 +144,8 @@ export function sacrificeReset() {
     return false;
   }
   EventHub.dispatch(GAME_EVENT.SACRIFICE_RESET_BEFORE);
-  const nextBoost = Sacrifice.nextBoost;
   player.chall8TotalSacrifice = player.chall8TotalSacrifice.times(nextBoost);
-  player.sacrificed = player.sacrificed.plus((Slabdrill.isCursed ? player.antimatter.min(DC.NUMMAX.pow(1000)).times(player.antimatter.div(DC.NUMMAX.pow(1000)).max(1).pow(0.1)) : AntimatterDimension(1).amount).clampMax(Decimal.pow(10, 1e25)).pow(Decimal.max(Decimal.pow(2, Decimal.log10(Decimal.log10((Slabdrill.isCursed ? player.antimatter : AntimatterDimension(1).amount)).div(1e25))), 1)));
+  player.sacrificed = player.sacrificed.plus(getSacrificeGainAmount());
   const isAch118Unlocked = Achievement(118).canBeApplied && (!player.disablePostReality || (Alpha.isRunning && Alpha.currentStage >= 12) || (LHC.voidRunning && NullUpgrade.limerick1.isBought) || SlabdrillUnlocks.eternityChallengeTen.isUnlocked);
   if (NormalChallenge(8).isRunning) {
     if (!isAch118Unlocked) {

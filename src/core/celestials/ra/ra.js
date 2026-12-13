@@ -1,12 +1,26 @@
 import { GameMechanicState } from "../../game-mechanics";
 import { Quotes } from "../quotes";
 
+let _raUnlocksArr = null;
+let _raUnlocksLen = -1;
+let _raUnlocksSet = null;
+
+function getRaUnlocksSet() {
+  const arr = player.celestials.ra.unlocks;
+  if (arr !== _raUnlocksArr || arr.length !== _raUnlocksLen) {
+    _raUnlocksArr = arr;
+    _raUnlocksLen = arr.length;
+    _raUnlocksSet = new Set(arr);
+  }
+  return _raUnlocksSet;
+}
+
 class RaUnlockState extends GameMechanicState {
   get bits() { return player.celestials.ra.unlockBits; }
   set bits(value) { player.celestials.ra.unlockBits = value; }
 
   get isUnlocked() {
-    return player.celestials.ra.unlocks.includes(this.id);
+    return getRaUnlocksSet().has(this.id);
   }
 
   get disabledByPelle() {
@@ -51,14 +65,28 @@ class RaUnlockState extends GameMechanicState {
   }
 
   unlock() {
-    if (this.canBeUnlocked) player.celestials.ra.unlocks.push(this.id);
+    if (this.canBeUnlocked) {
+      player.celestials.ra.unlocks.push(this.id);
+      if (_raUnlocksArr === player.celestials.ra.unlocks && _raUnlocksSet) {
+        _raUnlocksSet.add(this.id);
+        _raUnlocksLen = player.celestials.ra.unlocks.length;
+      }
+    }
   }
 
   onUnlock() {
     player.celestials.ra.unlocks.push(this.id);
+    if (_raUnlocksArr === player.celestials.ra.unlocks && _raUnlocksSet) {
+      _raUnlocksSet.add(this.id);
+      _raUnlocksLen = player.celestials.ra.unlocks.length;
+    }
     this.config.onUnlock?.();
   }
 }
+
+EventHub.logic.on(GAME_EVENT.GAME_LOAD, () => {
+  _raUnlocksArr = null;
+});
 
 const unlocks = mapGameDataToObject(
   GameDatabase.celestials.ra.unlocks,

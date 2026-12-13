@@ -30,6 +30,7 @@ export function buySingleTimeDimension(tier, auto = false) {
   dim.amount = dim.amount.plus(1);
   dim.bought = dim.bought.plus(1);
   dim.cost = dim.nextCost(dim.bought);
+  TimeDimensions._multiplierCaches[tier].invalidate();
   if (TimeDimension(4).amount.gte(1) && Alpha.isRunning && Alpha.currentStage === 13) {
     Alpha.advanceLayer();
     Alpha.quotes.fourthTimeDimension.show();
@@ -44,6 +45,7 @@ export function buySingleTimeDimension(tier, auto = false) {
 export function resetTimeDimensions() {
   for (const dim of TimeDimensions.all) dim.amount = new Decimal(dim.bought);
   updateTimeDimensionCosts();
+  TimeDimensions._multiplierCaches.invalidate();
 }
 
 export function fullResetTimeDimensions() {
@@ -52,6 +54,7 @@ export function fullResetTimeDimensions() {
     dim.amount = DC.D0;
     dim.bought = DC.D0;
   }
+  TimeDimensions._multiplierCaches.invalidate();
 }
 
 export function toggleAllTimeDims() {
@@ -139,6 +142,7 @@ export function buyMaxTimeDimension(tier, portionToSpend = 1, isMaxAll = false) 
   dim.amount = dim.amount.plus(pur);
   dim.bought = dim.bought.plus(pur);
   dim.cost = dim.nextCost(dim.bought);
+  TimeDimensions._multiplierCaches[tier].invalidate();
   if (TimeDimension(4).amount.gte(1) && Alpha.isRunning && Alpha.currentStage === 13) {
     Alpha.advanceLayer();
     Alpha.quotes.fourthTimeDimension.show();
@@ -283,6 +287,10 @@ class TimeDimensionState extends DimensionState {
   }
 
   get multiplier() {
+    return TimeDimensions._multiplierCaches[this._tier].value;
+  }
+
+  getMultiplierUncached() {
     const tier = this._tier;
 
     if (EternityChallenge(11).isRunning) return DC.D1;
@@ -304,17 +312,7 @@ class TimeDimensionState extends DimensionState {
     bought = (tier === 8 && (player.disablePostReality || Alpha.currentStage < 12)) ? Decimal.clampMax(bought, 1e8).times(Laitela.matterExtraPurchaseFactor) : bought;
     mult = mult.times(Decimal.pow(dim.powerMultiplier, bought));
 
-    mult = mult.pow(getAdjustedGlyphEffect("timepow"));
-    mult = mult.pow(getAdjustedGlyphEffect("effarigdimensions"));
-    mult = mult.pow(getAdjustedGlyphEffect("curseddimensions"));
-    mult = mult.powEffectOf(AlchemyResource.time);
-    mult = mult.pow(Ra.momentumValue);
-    mult = mult.pow(ImaginaryUpgrade(11).effectOrDefault(1));
-    mult = mult.powEffectOf(PelleRifts.paradox);
-    mult = mult.powEffectOf(SingularityMilestone.dimensionPow);
-    mult = mult.powEffectOf(Ra.unlocks.allDimPowTT);
-
-    if (ExpansionPack.pellePack.isBought && !player.disablePostReality) mult = mult.pow(Decimal.pow(Decimal.log10(player.records.bestEndgame.galaxies).div(100), 1.5).add(1));
+    mult = Effects.applyPow(mult, TimeDimensions._commonPreDilationPowCache.value);
 
     if (player.dilation.active || (PelleStrikes.dilation.hasStrike && !PelleStrikes.dilation.isDestroyed())) {
       mult = dilatedValueOf(mult);
@@ -326,31 +324,14 @@ class TimeDimensionState extends DimensionState {
       mult = mult.pow(0.5);
     }
 
-    if (SlabdrillUnlocks.timeStudy181.isUnlocked) mult = mult.pow(0.75);
-
-    if (tier === 3 && Ascensions.sacA.isUnlocked) mult = mult.powEffectOf(TimeStudy(73));
-
-    mult = mult.powEffectsOf(
-      BreakEternityUpgrade.infinityDimensionPow
-    );
-
-    if (!player.disablePostReality) mult = mult.pow(AlphaUnlocks.ecCompletion5.effects.buff.effectOrDefault(1));
-
-    if (tier === 8 && !player.disablePostReality) {
-      mult = mult.pow(AlphaUnlocks.timeDimension8.effects.buff.effectOrDefault(1));
+    let postPow = TimeDimensions._commonPostDilationPowCache.value;
+    if (tier === 3 && Ascensions.sacA.isUnlocked && TimeStudy(73).canBeApplied) {
+      postPow = Effects.mulFactor(postPow, TimeStudy(73).effectValue);
     }
-
-    if (DilationUpgrade.tdMultReplicanti.isBought && ResurgenceUpgrade.repSurge.isBought && !player.disablePostReality) mult = mult.pow(ReplicantiMultipliers.tdPow);
-
-    if (ResurgenceUpgrade.achSurge.isBought && !player.disablePostReality) mult = mult.pow(Achievements.powerConv(EternityUpgrade.tdMultAchs.effectOrDefault(1)));
-
-    mult = mult.powEffectsOf(
-      EternityUpgrade.tdMultAchs.chargedEffect,
-      EternityUpgrade.tdMultTheorems.chargedEffect,
-      EternityUpgrade.tdMultRealTime.chargedEffect
-    );
-
-    mult = mult.pow(NormalChallenge(2).chargedEffect);
+    if (tier === 8 && !player.disablePostReality) {
+      postPow = Effects.mulFactor(postPow, AlphaUnlocks.timeDimension8.effects.buff.effectOrDefault(1));
+    }
+    mult = Effects.applyPow(mult, postPow);
 
     mult = dilateMultiplier(mult, EtherealStars.purple.reward);
 
@@ -362,9 +343,14 @@ class TimeDimensionState extends DimensionState {
       mult = compressedMultiplier(mult);
     }
 
-    if (mult.gte(TimeDimensions.OVERFLOW)) mult = Decimal.pow(10, Decimal.pow(mult.log10().div(Decimal.log10(TimeDimensions.OVERFLOW)), 1 / TimeDimensions.compressionMagnitude).times(Decimal.log10(TimeDimensions.OVERFLOW)));
+    const overflow = TimeDimensions._overflowCache.value;
+    if (mult.gte(overflow.overflow)) {
+      mult = Decimal.pow(10, Decimal.pow(mult.log10().div(overflow.logOverflow), overflow.invMag).times(overflow.logOverflow));
+    }
 
-    if (mult.gte(TimeDimensions.OVERFLOW_SQUARED)) mult = Decimal.pow(10, Decimal.pow(mult.log10().div(Decimal.log10(TimeDimensions.OVERFLOW_SQUARED)), 1 / TimeDimensions.compressionMag2).times(Decimal.log10(TimeDimensions.OVERFLOW_SQUARED)));
+    if (mult.gte(overflow.overflow2)) {
+      mult = Decimal.pow(10, Decimal.pow(mult.log10().div(overflow.logOverflow2), overflow.invMag2).times(overflow.logOverflow2));
+    }
 
     return mult;
   }
@@ -374,13 +360,15 @@ class TimeDimensionState extends DimensionState {
     (Laitela.isRunning && this.tier > Laitela.maxAllowedDimension)) {
       return DC.D0;
     }
+    const amount = this.totalAmount;
+    if (amount.eq(0)) return DC.D0;
     if (EternityChallenge(11).isRunning) {
-      return this.totalAmount;
+      return amount;
     }
-    if (this.tier === this.highestProducingDimension && Alpha.isRunning && Alpha.currentStage >= 14 && Alpha.currentStage < 23) {
-      return this.totalAmount;
+    if (Alpha.isRunning && Alpha.currentStage >= 14 && Alpha.currentStage < 23 && this.tier === this.highestProducingDimension) {
+      return amount;
     }
-    let production = this.totalAmount.times(this.multiplier);
+    let production = amount.times(this.multiplier);
     if (EternityChallenge(7).isRunning) {
       production = production.times(Tickspeed.perSecond);
     }
@@ -404,15 +392,16 @@ class TimeDimensionState extends DimensionState {
    * @returns {Decimal}
    */
   get rateOfChange() {
-    /*const tier = this._tier;
-    if (tier === 8) {
-      return DC.D0;
-    }
-    const toGain = TimeDimension(tier + 1).productionPerSecond;
-    const current = Decimal.max(this.totalAmount, 1);
-    return toGain.times(10).dividedBy(current).times(getGameSpeedupForDisplay());*/
-    let gained = this.prevAmount.lte(0) ? DC.D0 : TimeDimension(this.tier).amount.div(this.prevAmount).pow(DC.E3.div(Time.unscaledDeltaTime._ms)).sub(1).times(100);
-    this.prevAmount = TimeDimension(this.tier).amount;
+    const now = performance.now();
+    const elapsedMs = this._prevRateTime === undefined
+      ? Time.unscaledDeltaTime._ms
+      : Math.max(1, now - this._prevRateTime);
+    this._prevRateTime = now;
+    const currentAmount = this.amount;
+    const gained = this.prevAmount.lte(0)
+      ? DC.D0
+      : currentAmount.div(this.prevAmount).pow(DC.E3.div(elapsedMs)).sub(1).times(100);
+    this.prevAmount = currentAmount;
     return gained;
   }
 
@@ -441,14 +430,29 @@ class TimeDimensionState extends DimensionState {
   }
 
   get continuumValue() {
-    if (!this.isAvailableForPurchase) return DC.D0;
+    if (!this.isUnlocked || Currency.eternityPoints.lt(this.baseCost)) return DC.D0;
     // Nameless limits dim purchases to 1 only
     // Continuum should be no different
     if (Enslaved.isRunning) return DC.D1;
-    // It's safe to use dimension.currencyAmount because this is
-    // a dimension-only method (so don't just copy it over to tickspeed).
-    // We need to use dimension.currencyAmount here because of different costs in NC6.
-    return this.getContinuumValue.times(Laitela.matterExtraPurchaseFactor);
+    const ep = Currency.eternityPoints.value;
+    const factor = Laitela.matterExtraPurchaseFactor;
+    const tick = Lazy._tickCounter;
+    if (this._contCache &&
+      this._contTick === tick &&
+      this._contSign === ep.sign &&
+      this._contLayer === ep.layer &&
+      this._contMag === ep.mag &&
+      this._contFactor === factor) {
+      return this._contCache;
+    }
+    const val = this.getContinuumValue.times(factor);
+    this._contTick = tick;
+    this._contSign = ep.sign;
+    this._contLayer = ep.layer;
+    this._contMag = ep.mag;
+    this._contFactor = factor;
+    this._contCache = val;
+    return val;
   }
 
   get getContinuumValue() {
@@ -543,8 +547,9 @@ export const TimeDimensions = {
   },
 
   tick(diff) {
+    const subDiff = new Decimal(diff).div(10);
     for (let tier = 8; tier > 1; tier--) {
-      TimeDimension(tier).produceDimensions(TimeDimension(tier - 1), new Decimal(diff).div(10));
+      TimeDimension(tier).produceDimensions(TimeDimension(tier - 1), subDiff);
     }
 
     if (EternityChallenge(7).isRunning) {
@@ -553,14 +558,81 @@ export const TimeDimensions = {
       TimeDimension(1).produceCurrency(Currency.timeShards, diff);
     }
 
-    if (!TimeDimensions.all.every(d => d.tier > 8 || d.amount.eq(0)) || !TimeDimensions.all.every(d => d.tier > 8 || d.continuumAmount.eq(0))) {
+    if (player.requirementChecks.endgame.onlyLowDims &&
+      (!TimeDimensions.all.every(d => d.tier > 8 || d.amount.eq(0)) ||
+        !TimeDimensions.all.every(d => d.tier > 8 || d.continuumAmount.eq(0)))) {
       player.requirementChecks.endgame.onlyLowDims = false;
     }
 
     EternityChallenge(7).reward.applyEffect(production => {
       InfinityDimension(8).amount = InfinityDimension(8).amount.plus(production.times(diff).div(1000));
     });
-  }
+  },
+
+  invalidateCaches() {
+    this._multiplierCaches.invalidate();
+    this._commonPreDilationPowCache.invalidate();
+    this._commonPostDilationPowCache.invalidate();
+    this._overflowCache.invalidate();
+  },
+
+  _multiplierCaches: Array.range(0, 10)
+    .map(tier => new Lazy(() => TimeDimension(tier).getMultiplierUncached())),
+
+  _commonPreDilationPowCache: new Lazy(() => {
+    let exp = Effects.mulFactor(
+      getAdjustedGlyphEffect("timepow") * getAdjustedGlyphEffect("effarigdimensions") *
+        getAdjustedGlyphEffect("curseddimensions") * Ra.momentumValue,
+      Effects.decimalProduct(
+        AlchemyResource.time,
+        ImaginaryUpgrade(11),
+        PelleRifts.paradox,
+        SingularityMilestone.dimensionPow,
+        Ra.unlocks.allDimPowTT
+      )
+    );
+    if (ExpansionPack.pellePack.isBought && !player.disablePostReality) {
+      exp = Effects.mulFactor(exp, Decimal.pow(Decimal.log10(player.records.bestEndgame.galaxies).div(100), 1.5).add(1));
+    }
+    return exp;
+  }),
+
+  _commonPostDilationPowCache: new Lazy(() => {
+    let exp = Effects.decimalProduct(
+      BreakEternityUpgrade.infinityDimensionPow,
+      EternityUpgrade.tdMultAchs.chargedEffect,
+      EternityUpgrade.tdMultTheorems.chargedEffect,
+      EternityUpgrade.tdMultRealTime.chargedEffect
+    );
+    if (SlabdrillUnlocks.timeStudy181.isUnlocked) exp = Effects.mulFactor(exp, 0.75);
+    if (!player.disablePostReality) {
+      exp = Effects.mulFactor(exp, AlphaUnlocks.ecCompletion5.effects.buff.effectOrDefault(1));
+    }
+    if (DilationUpgrade.tdMultReplicanti.isBought && ResurgenceUpgrade.repSurge.isBought && !player.disablePostReality) {
+      exp = Effects.mulFactor(exp, ReplicantiMultipliers.tdPow);
+    }
+    if (ResurgenceUpgrade.achSurge.isBought && !player.disablePostReality) {
+      exp = Effects.mulFactor(exp, Achievements.powerConv(EternityUpgrade.tdMultAchs.effectOrDefault(1)));
+    }
+    return Effects.mulFactor(exp, NormalChallenge(2).chargedEffect);
+  }),
+
+  _overflowCache: new Lazy(() => {
+    const overflow = TimeDimensions.OVERFLOW;
+    const overflow2 = TimeDimensions.OVERFLOW_SQUARED;
+    return {
+      overflow,
+      logOverflow: Decimal.log10(overflow),
+      invMag: 1 / TimeDimensions.compressionMagnitude,
+      overflow2,
+      logOverflow2: Decimal.log10(overflow2),
+      invMag2: 1 / TimeDimensions.compressionMag2
+    };
+  })
+};
+
+TimeDimensions._multiplierCaches.invalidate = function() {
+  for (let i = 1; i < this.length; i++) this[i].invalidate();
 };
 
 export function tryUnlockTimeDimensions() {

@@ -102,6 +102,7 @@ export class NormalTimeStudyState extends TimeStudyState {
     if (this.id > 300) player.requirementChecks.reality.noTriads = false;
     Currency.timeTheorems.subtract(this.cost);
     GameCache.timeStudies.invalidate();
+    GameCache.currentStudyTree.invalidate();
     TimeStudyTree.commitToGameState([TimeStudy(this.id)]);
     if (this.id === 181 && Pelle.isDoomed) Achievement(186).unlock();
     if (this.id === 61 && Alpha.isRunning && Alpha.currentStage === 12) {
