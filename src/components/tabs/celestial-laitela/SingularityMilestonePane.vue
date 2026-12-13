@@ -11,6 +11,12 @@ export default {
       milestones: [],
       hasNew: false,
       shouldGlow: false,
+      condenseStats: {
+        singularitiesGained: new Decimal(0),
+        timePerCondense: new Decimal(0),
+        timeUntilCap: new Decimal(0),
+        timeDelayFromAuto: new Decimal(0),
+      },
     };
   },
   computed: {
@@ -25,6 +31,11 @@ export default {
       this.milestones = SingularityMilestones.nextMilestoneGroup;
       this.hasNew = SingularityMilestones.unseenMilestones.length !== 0;
       this.shouldGlow = player.celestials.laitela.milestoneGlow;
+      const stats = Singularity.condenseStats;
+      this.condenseStats.singularitiesGained.copyFrom(stats.singularitiesGained);
+      this.condenseStats.timePerCondense.copyFrom(stats.timePerCondense);
+      this.condenseStats.timeUntilCap.copyFrom(stats.timeUntilCap);
+      this.condenseStats.timeDelayFromAuto.copyFrom(stats.timeDelayFromAuto);
     },
   }
 };
@@ -44,6 +55,7 @@ export default {
       :key="milestone.id"
       :milestone="milestone"
       :suppress-glow="true"
+      :condense-stats="condenseStats"
     />
   </div>
 </template>

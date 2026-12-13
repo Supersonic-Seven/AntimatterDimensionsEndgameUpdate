@@ -11,7 +11,12 @@ export default {
     suppressGlow: {
       type: Boolean,
       default: false
-    }
+    },
+    condenseStats: {
+      type: Object,
+      required: false,
+      default: null,
+    },
   },
   data: () => ({
     isMaxed: false,
@@ -105,10 +110,16 @@ export default {
       this.completions.copyFrom(this.milestone.completions);
       this.limit = this.milestone.limit;
       this.milestoneMode = player.celestials.laitela.singularitySorting.displayResource;
-      this.singularitiesPerCondense.copyFrom(Singularity.singularitiesGained);
-      this.baseCondenseTime.copyFrom(Singularity.timePerCondense);
-      this.currentCondenseTime.copyFrom(Singularity.timeUntilCap);
-      this.autoCondenseDelay.copyFrom(Singularity.timeDelayFromAuto);
+      const condenseStats = this.condenseStats ?? {
+        singularitiesGained: Singularity.singularitiesGained,
+        timePerCondense: Singularity.timePerCondense,
+        timeUntilCap: Singularity.timeUntilCap,
+        timeDelayFromAuto: Singularity.timeDelayFromAuto,
+      };
+      this.singularitiesPerCondense.copyFrom(condenseStats.singularitiesGained);
+      this.baseCondenseTime.copyFrom(condenseStats.timePerCondense);
+      this.currentCondenseTime.copyFrom(condenseStats.timeUntilCap);
+      this.autoCondenseDelay.copyFrom(condenseStats.timeDelayFromAuto);
       this.lastCheckedMilestones.copyFrom(player.celestials.laitela.lastCheckedMilestones);
       this.isMetro = Theme.current().isMetro;
     },

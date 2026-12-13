@@ -5,7 +5,11 @@ export default {
     tier: {
       type: Number,
       required: true
-    }
+    },
+    darkEnergyProduction: {
+      type: Object,
+      required: true,
+    },
   },
   data() {
     return {
@@ -123,7 +127,7 @@ export default {
       this.intervalAscensionBump.copyFrom(SingularityMilestone.ascensionIntervalScaling.effectOrDefault(new Decimal(1200)));
       this.intervalAfterAscension.copyFrom(dim.intervalAfterAscension);
       this.darkEnergyPerSecond.copyFrom(dim.productionPerSecond);
-      this.portionDE = this.darkEnergyPerSecond.div(Currency.darkEnergy.productionPerSecond).toNumber();
+      this.portionDE = this.darkEnergyPerSecond.div(this.darkEnergyProduction).toNumber();
       this.productionPerSecond.copyFrom(this.dimensionProduction(this.tier));
       this.percentPerSecond = Decimal.divide(this.productionPerSecond, this.amount).clampMax(1).toNumber();
       if (!this.isIntervalCapped) this.hoverOverAscension = false;

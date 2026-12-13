@@ -75,17 +75,18 @@ export default {
   methods: {
     update() {
       const laitela = player.celestials.laitela;
+      const condenseStats = Singularity.condenseStats;
       this.darkEnergy.copyFrom(Currency.darkEnergy.value);
-      this.darkEnergyGainPerSecond.copyFrom(Currency.darkEnergy.productionPerSecond);
+      this.darkEnergyGainPerSecond.copyFrom(condenseStats.productionPerSecond);
       this.singularities.copyFrom(Currency.singularities.value);
       this.singularityCapIncreases.copyFrom(laitela.singularityCapIncreases);
       this.canPerformSingularity = Singularity.capIsReached;
       this.unlockedBulkSingularity = Currency.singularities.gte(10);
       this.singularityCap.copyFrom(Singularity.cap);
-      this.baseTimeToSingularity.copyFrom(Singularity.timePerCondense);
-      this.currentTimeToSingularity.copyFrom(Singularity.timeUntilCap);
-      this.extraTimeAfterSingularity.copyFrom(Singularity.timeDelayFromAuto);
-      this.singularitiesGained.copyFrom(Singularity.singularitiesGained);
+      this.baseTimeToSingularity.copyFrom(condenseStats.timePerCondense);
+      this.currentTimeToSingularity.copyFrom(condenseStats.timeUntilCap);
+      this.extraTimeAfterSingularity.copyFrom(condenseStats.timeDelayFromAuto);
+      this.singularitiesGained.copyFrom(condenseStats.singularitiesGained);
       this.autoSingularityFactor = SingularityMilestone.autoCondense.effectOrDefault(Infinity);
       this.perStepFactor.copyFrom(Singularity.gainPerCapIncrease);
       this.isAutoEnabled = player.auto.singularity.isActive && SingularityMilestone.autoCondense.canBeApplied;

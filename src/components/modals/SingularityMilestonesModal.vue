@@ -16,6 +16,12 @@ export default {
       completedVal: 0,
       orderVal: 0,
       milestoneGlow: false,
+      condenseStats: {
+        singularitiesGained: new Decimal(0),
+        timePerCondense: new Decimal(0),
+        timeUntilCap: new Decimal(0),
+        timeDelayFromAuto: new Decimal(0),
+      },
     };
   },
   computed: {
@@ -60,6 +66,11 @@ export default {
   methods: {
     update() {
       this.milestones = SingularityMilestones.sortedForCompletions(true);
+      const stats = Singularity.condenseStats;
+      this.condenseStats.singularitiesGained.copyFrom(stats.singularitiesGained);
+      this.condenseStats.timePerCondense.copyFrom(stats.timePerCondense);
+      this.condenseStats.timeUntilCap.copyFrom(stats.timeUntilCap);
+      this.condenseStats.timeDelayFromAuto.copyFrom(stats.timeDelayFromAuto);
       const settings = player.celestials.laitela.singularitySorting;
       this.resourceVal = settings.displayResource;
       this.sortVal = settings.sortResource;
@@ -129,6 +140,7 @@ export default {
           v-for="milestone in milestones"
           :key="milestone.id"
           :milestone="milestone"
+          :condense-stats="condenseStats"
         />
       </div>
     </div>
