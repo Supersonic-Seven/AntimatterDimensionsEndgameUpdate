@@ -38,6 +38,7 @@ export class ECTimeStudyState extends TimeStudyState {
       }
       player.challenge.eternity.requirementBits |= 1 << this.id;
       Currency.timeTheorems.subtract(this.cost);
+      GameCache.currentStudyTree.invalidate();
       TimeStudyTree.commitToGameState([TimeStudy.eternityChallenge(this.id)]);
       if (this.id === 11 && Alpha.isRunning && Alpha.currentStage === 21) {
         Alpha.advanceLayer();

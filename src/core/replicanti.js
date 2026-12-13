@@ -457,6 +457,7 @@ export const ReplicantiUpgrade = {
     }
 
     autobuyerTick() {
+      if (!this.canBeBought) return;
       // Fixed price increase of 1e15; so total cost for N upgrades is:
       // cost + cost * 1e15 + cost * 1e30 + ... + cost * 1e15^(N-1) == cost * (1e15^N - 1) / (1e15 - 1)
       // N = log(IP * (1e15 - 1) / cost + 1) / log(1e15)
@@ -536,6 +537,7 @@ export const ReplicantiUpgrade = {
     }
 
     autobuyerTick() {
+      if (!this.canBeBought) return;
       // Fixed price increase of 1e10; so total cost for N upgrades is:
       // cost + cost * 1e10 + cost * 1e20 + ... + cost * 1e10^(N-1) == cost * (1e10^N - 1) / (1e10 - 1)
       // N = log(IP * (1e10 - 1) / cost + 1) / log(1e10)
@@ -715,6 +717,7 @@ export const ReplicantiUpgrade = {
     }
 
     autobuyerTick() {
+      if (!this.canBeBought) return;
       // This isn't a hot enough autobuyer to worry about doing an actual inverse.
       const bulk = this.bulkPurchaseCalc();
       if (!bulk || bulk.floor().sub(this.value).lte(0)) return;

@@ -76,7 +76,8 @@ class DivineDimensionState extends DimensionState {
   }
 
   get productionPerSecond() {
-    let production = this.amount;
+    const production = this.amount;
+    if (production.eq(0)) return DC.D0;
     return production.times(this.multiplier);
   }
 
@@ -246,25 +247,56 @@ export const DivineDimensions = {
     this.all.forEach(dimension => dimension.buyMax(false));
   },
 
+  _convCacheTick: -1,
+  _convRaw: null,
+  _conv1: null,
+  _conv2: null,
+  _conv3: null,
+
+  _getConvLogD() {
+    const tick = Lazy._tickCounter;
+    const raw = DivinityUpgrade.divineL2U10.isBought
+      ? player.records.totalDivineMatter
+      : Currency.divineMatter.value.max(10);
+    if (this._convCacheTick === tick && this._convRaw &&
+      this._convRaw.sign === raw.sign && this._convRaw.layer === raw.layer && this._convRaw.mag === raw.mag) {
+      return this._convLogD;
+    }
+    this._convCacheTick = tick;
+    this._convRaw = raw;
+    this._convLogD = Decimal.log10(Decimal.log10(raw));
+    this._conv1 = null;
+    this._conv2 = null;
+    this._conv3 = null;
+    return this._convLogD;
+  },
+
   get conversionFormula1() {
     if (player.disablePostReality) return DC.D1;
-    let logD = Decimal.log10(Decimal.log10(DivinityUpgrade.divineL2U10.isBought
-      ? player.records.totalDivineMatter : Currency.divineMatter.value.max(10)));
-    return Decimal.pow(Decimal.pow(logD.add(1), 1.5), Decimal.pow(logD.add(1), 1.5));
+    const logD = this._getConvLogD();
+    if (this._conv1 === null) {
+      const p = Decimal.pow(logD.add(1), 1.5);
+      this._conv1 = Decimal.pow(p, p);
+    }
+    return this._conv1;
   },
 
   get conversionFormula2() {
     if (player.disablePostReality) return 1;
-    let logD = Decimal.log10(Decimal.log10(DivinityUpgrade.divineL2U10.isBought
-      ? player.records.totalDivineMatter : Currency.divineMatter.value.max(10)));
-    return logD.div(10).add(1).toNumber();
+    const logD = this._getConvLogD();
+    if (this._conv2 === null) {
+      this._conv2 = logD.div(10).add(1).toNumber();
+    }
+    return this._conv2;
   },
 
   get conversionFormula3() {
     if (player.disablePostReality) return 0;
-    let logD = Decimal.log10(Decimal.log10(DivinityUpgrade.divineL2U10.isBought
-      ? player.records.totalDivineMatter : Currency.divineMatter.value.max(10)));
-    return DC.D1.sub(Decimal.pow(0.8, logD)).toNumber();
+    const logD = this._getConvLogD();
+    if (this._conv3 === null) {
+      this._conv3 = DC.D1.sub(Decimal.pow(0.8, logD)).toNumber();
+    }
+    return this._conv3;
   }
 };
 

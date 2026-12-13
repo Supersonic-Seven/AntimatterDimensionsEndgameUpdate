@@ -8,12 +8,20 @@ class GlyphEffectState {
     this._adjustApply = props.adjustApply;
   }
 
-  applyEffect(applyFn) {
+  get canBeApplied() {
+    return true;
+  }
+
+  get effectValue() {
     let effectValue = getAdjustedGlyphEffect(this._id);
     if (this._adjustApply !== undefined) {
       effectValue = this._adjustApply(effectValue);
     }
-    applyFn(effectValue);
+    return effectValue;
+  }
+
+  applyEffect(applyFn) {
+    applyFn(this.effectValue);
   }
 }
 

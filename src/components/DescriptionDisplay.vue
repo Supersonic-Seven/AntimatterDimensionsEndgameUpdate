@@ -52,6 +52,7 @@ export default {
     config: {
       immediate: true,
       handler(config) {
+        EventHub.ui.offAll(this);
         this.updateFunction = () => { };
         const description = config?.description;
         // Descriptions in config entries are occasionally used both as standalone statements and mid-sentence,
@@ -79,13 +80,14 @@ export default {
             this.updateFunction = () =>
               this.description = capitalize(description())
                 .replace("*", wordShift.wordCycle(this.config.scrambleText, true));
-            return;
+          } else {
+            this.description = capitalize(value);
+            this.updateFunction = () => this.description = capitalize(description());
           }
-          this.description = capitalize(value);
-          this.updateFunction = () => this.description = capitalize(description());
+          this.on$(GAME_EVENT.UPDATE, () => {
+            if (this._defaultUpdateGate()) this.updateFunction();
+          });
           return;
-
-
         }
 
         throw new Error(`DescriptionDisplay config.description is a function ` +
@@ -95,11 +97,6 @@ export default {
   },
   beforeCreate() {
     this.updateFunction = () => { };
-  },
-  methods: {
-    update() {
-      this.updateFunction();
-    }
   },
 };
 </script>

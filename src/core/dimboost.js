@@ -12,6 +12,10 @@ class DimBoostRequirement {
 
 export class DimBoost {
   static get power() {
+    return DimBoost._powerCache.value;
+  }
+
+  static _calcPower() {
     if (NormalChallenge(8).isRunning) {
       return DC.D1;
     }
@@ -40,6 +44,10 @@ export class DimBoost {
   }
 
   static get exponentialPower() {
+    return DimBoost._expPowerCache.value;
+  }
+
+  static _calcExponentialPower() {
     return this.power.max(10).log10().log10().div(100).times(BreakInfinityUpgrade.autobuyMaxDimboosts.chargedEffect.effectOrDefault(1));
   }
 
@@ -51,6 +59,10 @@ export class DimBoost {
   }
 
   static get powerToND() {
+    return DimBoost._powerToNDCache.value;
+  }
+
+  static _calcPowerToND() {
     return this.purchasedBoosts.times(this.exponentialPower).add(1);
   }
 
@@ -104,7 +116,25 @@ export class DimBoost {
   }
 
   static get requirement() {
-    return this.bulkRequirement(1);
+    const tick = Lazy._tickCounter;
+    const boosts = this.purchasedBoosts;
+    const maxDim = this.maxDimensionsUnlockable;
+    if (DimBoost._reqCache &&
+      DimBoost._reqTick === tick &&
+      DimBoost._reqMaxDim === maxDim &&
+      DimBoost._reqSign === boosts.sign &&
+      DimBoost._reqLayer === boosts.layer &&
+      DimBoost._reqMag === boosts.mag) {
+      return DimBoost._reqCache;
+    }
+    const req = this.bulkRequirement(1);
+    DimBoost._reqTick = tick;
+    DimBoost._reqMaxDim = maxDim;
+    DimBoost._reqSign = boosts.sign;
+    DimBoost._reqLayer = boosts.layer;
+    DimBoost._reqMag = boosts.mag;
+    DimBoost._reqCache = req;
+    return req;
   }
 
   static bulkRequirement(bulk) {
@@ -239,6 +269,10 @@ export class DimBoost {
   }
 
   static get imaginaryBoosts() {
+    return DimBoost._imaginaryBoostsCache.value;
+  }
+
+  static _calcImaginaryBoosts() {
     return Ra.isRunning
       ? DC.D0
       : Decimal.pow(ImaginaryUpgrade(12).effectOrDefault(0) * ImaginaryUpgrade(23).effectOrDefault(1), DualityUpgrade(12).effectOrDefault(1));
@@ -368,6 +402,61 @@ export class DimBoost {
     return Decimal.min(DimBoost.maxBuyableDimBoosts, DimBoost.maxBoosts.sub(player.dimensionBoosts));
   }
 }
+
+DimBoost._powerCache = new Lazy(() => DimBoost._calcPower())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.DIMBOOST_AFTER,
+    GAME_EVENT.GALAXY_RESET_AFTER,
+    GAME_EVENT.BIG_CRUNCH_AFTER,
+    GAME_EVENT.ETERNITY_RESET_AFTER,
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GLYPHS_CHANGED,
+    GAME_EVENT.GAME_LOAD
+  );
+
+DimBoost._expPowerCache = new Lazy(() => DimBoost._calcExponentialPower())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.DIMBOOST_AFTER,
+    GAME_EVENT.GALAXY_RESET_AFTER,
+    GAME_EVENT.BIG_CRUNCH_AFTER,
+    GAME_EVENT.ETERNITY_RESET_AFTER,
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GLYPHS_CHANGED,
+    GAME_EVENT.GAME_LOAD
+  );
+
+DimBoost._powerToNDCache = new Lazy(() => DimBoost._calcPowerToND())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.DIMBOOST_AFTER,
+    GAME_EVENT.GALAXY_RESET_AFTER,
+    GAME_EVENT.BIG_CRUNCH_AFTER,
+    GAME_EVENT.ETERNITY_RESET_AFTER,
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GLYPHS_CHANGED,
+    GAME_EVENT.GAME_LOAD
+  );
+
+DimBoost._imaginaryBoostsCache = new Lazy(() => DimBoost._calcImaginaryBoosts())
+  .invalidateEveryTick()
+  .invalidateOn(
+    GAME_EVENT.REALITY_RESET_AFTER,
+    GAME_EVENT.ENDGAME_RESET_AFTER,
+    GAME_EVENT.GAME_LOAD
+  );
+
+DimBoost.invalidateCaches = function() {
+  DimBoost._powerCache.invalidate();
+  DimBoost._expPowerCache.invalidate();
+  DimBoost._powerToNDCache.invalidate();
+  DimBoost._imaginaryBoostsCache.invalidate();
+  DimBoost._reqCache = null;
+};
 
 // eslint-disable-next-line max-params
 export function softReset(tempBulk, forcedADReset = false, forcedAMReset = false, enteringAntimatterChallenge = false) {

@@ -47,8 +47,10 @@ export class TimeTheoremPurchaseType {
   purchase(bulk) {
     if (!this.canAfford) return false;
     let purchased = false;
-    const amount = (Alpha.isRunning && Alpha.currentStage < 15) ? Decimal.min(this.bulkPossible, new Decimal(38).sub(this.amount)) : this.bulkPossible;
-    const single = (Alpha.isRunning && Alpha.currentStage < 15) ? Decimal.min(1, new Decimal(38).sub(this.amount)) : DC.D1;
+    const possible = bulk ? this.bulkPossible : DC.D1;
+    const capRemaining = (Alpha.isRunning && Alpha.currentStage < 15) ? new Decimal(38).sub(this.amount) : null;
+    const amount = capRemaining !== null ? Decimal.min(possible, capRemaining) : possible;
+    const single = capRemaining !== null ? Decimal.min(1, capRemaining) : DC.D1;
     const buyFn = cost => ((Perk.ttFree.canBeApplied && !player.disablePostReality) ? this.currency.gte(cost) : this.currency.purchase(cost));
     // This will sometimes buy one too few for EP, so we just have to buy 1 after.
     if (bulk && buyFn(this.bulkCost(amount.sub(single)))) {
@@ -61,11 +63,15 @@ export class TimeTheoremPurchaseType {
       this.add(single);
       purchased = true;
     }
-    if (purchased) player.requirementChecks.reality.noPurchasedTT = false;
-    if (TimeTheorems.totalPurchased().gt(114)) PelleStrikes.ECs.trigger();
-    if (TimeTheorems.totalPurchased().gt(114) && Alpha.isRunning && Alpha.currentStage === 15) {
-      Alpha.advanceLayer();
-      Alpha.quotes.prepareEternityChalls.show();
+    if (purchased) {
+      player.requirementChecks.reality.noPurchasedTT = false;
+      if (TimeTheorems.totalPurchased().gt(114)) {
+        PelleStrikes.ECs.trigger();
+        if (Alpha.isRunning && Alpha.currentStage === 15) {
+          Alpha.advanceLayer();
+          Alpha.quotes.prepareEternityChalls.show();
+        }
+      }
     }
     return purchased;
   }

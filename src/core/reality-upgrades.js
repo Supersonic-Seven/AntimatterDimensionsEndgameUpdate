@@ -3,7 +3,7 @@ import { BitPurchasableMechanicState, RebuyableMechanicState } from "./game-mech
 class RealityUpgradeState extends BitPurchasableMechanicState {
   constructor(config) {
     super(config);
-    this.registerEvents(config.checkEvent, () => this.tryUnlock());
+    this.registerTickThrottledEvents(config.checkEvent, () => this.tryUnlock());
   }
 
   get automatorPoints() {

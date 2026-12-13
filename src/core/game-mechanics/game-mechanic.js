@@ -44,6 +44,22 @@ export class GameMechanicState extends Effect {
     }
   }
 
+  registerTickThrottledEvents(events, callback) {
+    if (events === undefined) return;
+    for (const event of events instanceof Array ? events : [events]) {
+      if (event === GAME_EVENT.GAME_TICK_AFTER && !this.config?.noTickThrottle) {
+        EventHub.logic.on(event, args => {
+          if (this.isUnlocked === true) return;
+          const phase = typeof this.id === "number" ? this.id : 0;
+          if ((Lazy._tickCounter + phase) % 4 !== 0) return;
+          callback(args);
+        }, this);
+      } else {
+        EventHub.logic.on(event, callback, this);
+      }
+    }
+  }
+
   static createAccessor(gameData) {
     const index = mapGameData(gameData, config => new this(config));
     const accessor = id => index[id];

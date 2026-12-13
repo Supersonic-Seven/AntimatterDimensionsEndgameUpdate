@@ -86,13 +86,17 @@ export class TimeStudyTree {
   // This method attempts to take the parameter array and purchase all the studies specified, using the current game
   // state to determine if they are affordable. Input array may be either an id array or a TimeStudyState array
   static commitToGameState(studyArray, auto = true, startEC = false) {
+    const beforeCount = player.timestudy.studies.length;
+    const beforeEC = player.challenge.eternity.unlocked;
     for (const item of studyArray) {
-      const study = typeof item === "number" ? TimeStudy(item) : item;
+      const study = typeof item === "object" ? item : TimeStudy(item);
       if (study && !study.isBought) study.purchase(auto);
       // Note: This will automatically (silently) fail if we try to start an EC while we have a different one unlocked
       if (startEC && study instanceof ECTimeStudyState) EternityChallenge(study.id).start(auto);
     }
-    GameCache.currentStudyTree.invalidate();
+    if (player.timestudy.studies.length !== beforeCount || player.challenge.eternity.unlocked !== beforeEC) {
+      GameCache.currentStudyTree.invalidate();
+    }
   }
 
   static get sets() {
@@ -132,7 +136,11 @@ export class TimeStudyTree {
   // This reads off all the studies in the import string and splits them into invalid and valid study IDs. We hold on
   // to invalid studies for additional information to present to the player
   parseStudyImport(input) {
-    const studyDB = GameDatabase.eternity.timeStudies.normal.map(s => s.id);
+    if (!TimeStudyTree._normalStudyIds) {
+      TimeStudyTree._normalStudyIds = new Set(GameDatabase.eternity.timeStudies.normal.map(s => s.id));
+      TimeStudyTree._ecStudyIds = new Set(GameDatabase.eternity.timeStudies.ec.map(c => c.id));
+    }
+    const studyDB = TimeStudyTree._normalStudyIds;
     const output = [];
     const studiesString = TimeStudyTree.truncateInput(input).split("|")[0];
     if (studiesString.length) {
@@ -143,7 +151,7 @@ export class TimeStudyTree {
           ? this.studyRangeToArray(studyRangeSplit[0], studyRangeSplit[1])
           : studyRangeSplit;
         for (const study of studyArray) {
-          if (studyDB.includes(parseInt(study, 10))) {
+          if (studyDB.has(parseInt(study, 10))) {
             const tsObject = TimeStudy(study);
             this.selectedStudies.push(tsObject);
             output.push(tsObject);
@@ -163,9 +171,8 @@ export class TimeStudyTree {
     }
     // Note: parseInt() seems to silently ignore the presence of "!"
     const ecID = parseInt(ecString, 10);
-    const ecDB = GameDatabase.eternity.timeStudies.ec;
     // Specifically exclude 0 because saved presets will contain it by default
-    if (!ecDB.map(c => c.id).includes(ecID) && ecID !== 0) {
+    if (!TimeStudyTree._ecStudyIds.has(ecID) && ecID !== 0) {
       this.invalidStudies.push(`EC${ecID}`);
       return output;
     }

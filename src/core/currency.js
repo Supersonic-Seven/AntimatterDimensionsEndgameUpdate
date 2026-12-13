@@ -546,10 +546,24 @@ Currency.darkEnergy = new class extends DecimalCurrency {
   }
 
   get productionPerSecond() {
-    if (SingularityMilestone.dmdMultBooster.isUnlocked) return DarkMatterDimensions.totalPowerDE;
-    return DarkMatterDimensions.all
-      .map(d => d.productionPerSecond)
-      .decimalSum();
+    const tick = Lazy._tickCounter;
+    const epoch = DarkMatterDimensions._cacheEpoch;
+    if (this._prodCache && this._prodTick === tick && this._prodEpoch === epoch) {
+      return this._prodCache;
+    }
+    let res;
+    if (SingularityMilestone.dmdMultBooster.isUnlocked) {
+      res = DarkMatterDimensions.totalPowerDE;
+    } else {
+      res = DC.D0;
+      for (let i = 0; i < DarkMatterDimensions.all.length; i++) {
+        res = res.add(DarkMatterDimensions.all[i].productionPerSecond);
+      }
+    }
+    this._prodTick = tick;
+    this._prodEpoch = epoch;
+    this._prodCache = res;
+    return res;
   }
 }();
 

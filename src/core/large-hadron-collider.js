@@ -111,15 +111,30 @@ class AcceleratorState extends GameMechanicState {
   get isCustomEffect() { return true; }
 
   get effectValue1() {
-    return this.config.effects.alpha(this.percentage * 100);
+    const p = this.percentage * 100;
+    if (this._eff1Pct !== p) {
+      this._eff1Pct = p;
+      this._eff1Val = this.config.effects.alpha(p);
+    }
+    return this._eff1Val;
   }
 
   get effectValue2() {
-    return this.config.effects.beta(this.percentage * 100);
+    const p = this.percentage * 100;
+    if (this._eff2Pct !== p) {
+      this._eff2Pct = p;
+      this._eff2Val = this.config.effects.beta(p);
+    }
+    return this._eff2Val;
   }
 
   get effectValue3() {
-    return this.config.effects.gamma(this.percentage * 100);
+    const p = this.percentage * 100;
+    if (this._eff3Pct !== p) {
+      this._eff3Pct = p;
+      this._eff3Val = this.config.effects.gamma(p);
+    }
+    return this._eff3Val;
   }
 
   get maxValue() {
@@ -168,13 +183,11 @@ Accelerators.totalMilestones = () => Accelerators.all.flatMap(x => x.milestones)
 
 export const LHC = {
   get hadronSpeed() {
-    let firstThreeAcceleratorPercentagesSum = 0;
-    let sumArray = [];
-    for (let sum = 0; sum < Accelerators.all.length; sum++) {
-      sumArray.push(Accelerators.all[sum].percentage * 100);
+    let sum = 0;
+    for (let i = 0; i < Accelerators.all.length; i++) {
+      sum += Accelerators.all[i].percentage * 100;
     }
-    firstThreeAcceleratorPercentagesSum = sumArray.reduce(Number.sumReducer, 0);
-    return 299792458 / (27000000 / Math.pow(firstThreeAcceleratorPercentagesSum, 3));
+    return 299792458 / (27000000 / Math.pow(sum, 3));
   },
 
   get hadronC() {

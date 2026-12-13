@@ -33,7 +33,8 @@ export const secretAchievements = [
     },
     checkRequirement: () => AchievementTimers.pain
       .check(PlayerProgress.eternityUnlocked() && Notations.current.isPainful, 600),
-    checkEvent: GAME_EVENT.GAME_TICK_AFTER
+    checkEvent: GAME_EVENT.GAME_TICK_AFTER,
+    noTickThrottle: true
   },
   {
     id: 17,
@@ -169,7 +170,8 @@ export const secretAchievements = [
     name: "Are you statisfied now?",
     get description() { return `Stare intently at the statistics tab for ${formatInt(15)} real-time minutes.`; },
     checkRequirement: () => AchievementTimers.stats.check(Tab.statistics.isOpen, 900),
-    checkEvent: GAME_EVENT.GAME_TICK_AFTER
+    checkEvent: GAME_EVENT.GAME_TICK_AFTER,
+    noTickThrottle: true
   },
   {
     id: 45,

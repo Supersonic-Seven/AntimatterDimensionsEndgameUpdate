@@ -15,6 +15,7 @@ export function toggleCelestialMatter() {
   }
   const isEnabled = player.endgame.celestialMatterMultiplier.isActive;
   player.endgame.celestialMatterMultiplier.isActive = !isEnabled;
+  if (GameCache.gameSpeedupFactor) GameCache.gameSpeedupFactor.invalidate();
 }
 
 export function toggleAllCelDims() {
@@ -48,8 +49,23 @@ class CelestialDimensionState extends DimensionState {
     this._baseCost = new Decimal(BASE_COSTS[tier]);
   }
 
+  _ensureTickCache() {
+    const tick = Lazy._tickCounter;
+    const epoch = CelestialDimensions._cacheEpoch;
+    if (this._cTick !== tick || this._cEpoch !== epoch) {
+      this._cTick = tick;
+      this._cEpoch = epoch;
+      this._multCache = null;
+      this._costCache = null;
+      this._powMultCache = null;
+    }
+  }
+
   get cost() {
-    return this.costScale.calculateCostDecimal(Decimal.floor(this.baseAmount));
+    this._ensureTickCache();
+    if (this._costCache !== null) return this._costCache;
+    this._costCache = this.costScale.calculateCostDecimal(Decimal.floor(this.baseAmount));
+    return this._costCache;
   }
 
   get baseAmount() {
@@ -120,10 +136,18 @@ class CelestialDimensionState extends DimensionState {
   }
 
   get multiplier() {
+    this._ensureTickCache();
+    if (this._multCache !== null) return this._multCache;
     const tier = this.tier;
-    if (SlabdrillUnlocks.dimboost.isUnlocked) return Slabdrill.power.times(
-      SlabdrillUnlocks.replicanti.isUnlocked ? Ethereal.sectorBoost : 1);
-    if (Slabdrill.isCursed) return DC.D1;
+    if (SlabdrillUnlocks.dimboost.isUnlocked) {
+      this._multCache = Slabdrill.power.times(
+        SlabdrillUnlocks.replicanti.isUnlocked ? Ethereal.sectorBoost : 1);
+      return this._multCache;
+    }
+    if (Slabdrill.isCursed) {
+      this._multCache = DC.D1;
+      return this._multCache;
+    }
     let mult = GameCache.celestialDimensionCommonMultiplier.value;
     mult = mult.times(Decimal.pow(this.powerMultiplier, Decimal.floor(this.baseAmount)));
     mult = mult.powEffectsOf(SingularityMilestone.dimensionPow, Ra.unlocks.celestialDimensionPower);
@@ -132,7 +156,8 @@ class CelestialDimensionState extends DimensionState {
     mult = mult.timesEffectOf(CelestialInfinityUpgrade.antimatterCelestialDimBuff);
     mult = mult.powEffectsOf(ResurgenceUpgrade.synergy2, EndgameMastery(302));
     mult = mult.pow(Achievements.powerConv(EndgameMastery(191).effectOrDefault(1)));
-    return mult;
+    this._multCache = mult;
+    return this._multCache;
   }
 
   get isProducing() {
@@ -150,8 +175,11 @@ class CelestialDimensionState extends DimensionState {
   }
 
   get powerMultiplier() {
-    return new Decimal(CelestialInfinityUpgrade.celDimPurchaseBoost.effectOrDefault(this._powerMultiplier)).timesEffectOf(
+    this._ensureTickCache();
+    if (this._powMultCache !== null) return this._powMultCache;
+    this._powMultCache = new Decimal(CelestialInfinityUpgrade.celDimPurchaseBoost.effectOrDefault(this._powerMultiplier)).timesEffectOf(
       CelestialBreakInfinityUpgrade.celDimPurchaseBuff).pow(SingularityMilestone.perPurchaseDimMult.effectOrDefault(1));
+    return this._powMultCache;
   }
 
   get purchases() {
@@ -181,6 +209,7 @@ class CelestialDimensionState extends DimensionState {
 
   resetAmount() {
     this.amount = new Decimal(this.baseAmount);
+    CelestialDimensions.invalidateAll();
   }
 
   fullReset() {
@@ -188,12 +217,14 @@ class CelestialDimensionState extends DimensionState {
     this.bought = DC.D0;
     this.baseAmount = DC.D0;
     this.isUnlocked = false;
+    CelestialDimensions.invalidateAll();
   }
 
   unlock() {
     if (this.isUnlocked) return true;
     if (!this.canUnlock) return false;
     this.isUnlocked = true;
+    CelestialDimensions.invalidateAll();
     EventHub.dispatch(GAME_EVENT.CELESTIAL_DIMENSION_UNLOCKED, this.tier);
     if (this.tier === 1) {
       Tab.dimensions.celestial.show();
@@ -210,6 +241,7 @@ class CelestialDimensionState extends DimensionState {
     Currency.celestialPoints.purchase(this.cost);
     this.amount = this.amount.plus(1);
     this.baseAmount = this.baseAmount.plus(1);
+    CelestialDimensions.invalidateAll();
 
     return true;
   }
@@ -234,6 +266,7 @@ class CelestialDimensionState extends DimensionState {
       dimension.amount = dimension.amount.plus(buying).round();
       dimension.baseAmount = dimension.baseAmount.plus(buying).round();
       if (dimension.cost.lt(DC.E9E15)) Currency.celestialPoints.purchase(Decimal.pow10(maxBought.logPrice));
+      CelestialDimensions.invalidateAll();
     }
   }
 }
@@ -246,6 +279,10 @@ class CelestialDimensionState extends DimensionState {
 export const CelestialDimension = CelestialDimensionState.createAccessor();
 
 export const CelestialDimensions = {
+  _cacheEpoch: 0,
+  invalidateAll() {
+    this._cacheEpoch++;
+  },
   /**
    * @type {CelestialDimensionState[]}
    */
@@ -1277,3 +1314,14 @@ export const CelestialEternityPlusUpgrade = mapGameDataToObject(
     ? new CelestialEternityPlusUpgradeState(config)
     : new CelestialEternityPlusUpgradeState(config))
 );
+
+for (const ev of [
+  GAME_EVENT.CELESTIAL_DIMBOOST_AFTER,
+  GAME_EVENT.CELESTIAL_GALAXY_RESET_AFTER,
+  GAME_EVENT.CELESTIAL_CRUNCH_AFTER,
+  GAME_EVENT.CELESTIAL_ETERNITY_RESET_AFTER,
+  GAME_EVENT.ENDGAME_RESET_AFTER,
+  GAME_EVENT.GAME_LOAD
+]) {
+  EventHub.logic.on(ev, () => CelestialDimensions.invalidateAll());
+}

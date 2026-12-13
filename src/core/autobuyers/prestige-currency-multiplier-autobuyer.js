@@ -42,11 +42,20 @@ export class EPMultAutobuyerState extends AutobuyerState {
   }
 
   tick() {
-    // While the active check is normally automatically handled with the global autobuyer ticking method, we also
-    // call this from the TD autobuyers in order to make sure this is executed before TDs are purchased. Simply
-    // reordering the autobuyer call order is undesirable because much of the codebase relies on autobuyers being
-    // grouped as they are, and many other autobuyers in the 5xEP group must execute *after* dimensions
+    // TD autobuyers 1..8 all call this before buying; skip duplicate runs in the same tick unless EP changed
     if (!this.isActive) return;
+    const ep = Currency.eternityPoints.value;
+    const tick = Lazy._tickCounter;
+    if (this._epTick === tick &&
+      this._epSign === ep.sign &&
+      this._epLayer === ep.layer &&
+      this._epMag === ep.mag) {
+      return;
+    }
+    this._epTick = tick;
+    this._epSign = ep.sign;
+    this._epLayer = ep.layer;
+    this._epMag = ep.mag;
     applyEU2();
     EternityUpgrade.epMult.buyMax(true);
   }

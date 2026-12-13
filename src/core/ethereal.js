@@ -27,13 +27,14 @@ export const Ethereal = {
     return EtherealStars.gray.reward;
   },
   get stellarProduct() {
-    let prod = [];
+    let prod = DC.D1;
     for (let star = 0; star < 9; star++) {
-      if (EtherealStars.all.find(s => s.id === star).hasStar) {
-        prod.push(player.endgame.ethereal.stars[EtherealStars.all.find(s => s.id === star).config.name]);
+      const starState = EtherealStars.all[star];
+      if (starState.hasStar) {
+        prod = prod.times(player.endgame.ethereal.stars[starState.config.name]);
       }
     }
-    return prod.reduce(Decimal.prodReducer, DC.D1);
+    return prod;
   },
   get isStarPowerUnlocked() {
     return player.endgame.ethereal.isStarPowerUnlocked;
@@ -69,7 +70,13 @@ export class EtherealStarState {
   }
 
   get reward() {
-    return this.config.effect();
+    const tick = Lazy._tickCounter;
+    if (this._rewardCache !== undefined && this._rewardTick === tick) {
+      return this._rewardCache;
+    }
+    this._rewardTick = tick;
+    this._rewardCache = this.config.effect();
+    return this._rewardCache;
   }
 
   rewardForDisplay(amount) {
@@ -124,7 +131,7 @@ export function tryAdvanceSector() {
 }
 
 export function resetForStar(id) {
-  const gainedStarType = EtherealStars.all.find(x => x.id === id);
+  const gainedStarType = EtherealStars.all[id];
   const starName = gainedStarType.config.name;
   const resetReq = gainedStarType.config.resetReq;
   if (Currency.etherealPower.lt(resetReq) || !gainedStarType.isUnlocked) return;
@@ -132,16 +139,18 @@ export function resetForStar(id) {
   player.endgame.ethereal.power = DC.D0;
   player.endgame.ethereal.sector = 1;
   player.endgame.ethereal.stars[starName] = player.endgame.ethereal.stars[starName].add(resetFormula);
+  gainedStarType._rewardTick = -1;
 }
 
 export function freeStarReset(id, diff) {
-  const gainedStarType = EtherealStars.all.find(x => x.id === id);
+  const gainedStarType = EtherealStars.all[id];
   const starName = gainedStarType.config.name;
   const resetReq = gainedStarType.config.resetReq;
   if (Currency.etherealPower.lt(resetReq) || !gainedStarType.isUnlocked) return;
   const resetFormula = Decimal.pow(Currency.etherealPower.value.div(resetReq), 0.5 - id / 20).times(Ethereal.allStarBoost).times(
     Ethereal.starGeneration(id).times(diff).div(1000));
   player.endgame.ethereal.stars[starName] = player.endgame.ethereal.stars[starName].add(resetFormula);
+  gainedStarType._rewardTick = -1;
 }
 
 export function getStarPowerGainPerSecond() {

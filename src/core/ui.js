@@ -9,6 +9,32 @@ import { state } from "./ui.init";
 
 import GameUIComponent from "@/components/GameUIComponent";
 
+const DEFAULT_UPDATE_PERIODS = {
+  ModernTabButton: 4, ModernSidebar: 4,
+  TimeStudyButton: 4, TimeStudySaveLoadButton: 6, DilationTimeStudy: 4,
+  EndgameMasteryButton: 4, EffectDisplay: 4, DescriptionDisplay: 4,
+  RealityUpgradeButton: 4, ImaginaryUpgradeButton: 4, DualityUpgradeButton: 4, EndgameUpgradeButton: 4,
+  CelestialNavigationTab: 6, NodeOverlay: 6,
+  TeresaTab: 4, PerkShopUpgradeButton: 4,
+  EffarigTab: 4, EffarigUnlockButton: 4,
+  EnslavedTab: 4,
+  VTab: 4, VUpgradeButton: 4,
+  RaTab: 4, RaPet: 4, RaPetLevelBar: 4, RaUpgradeIcon: 8,
+  LaitelaTab: 4, SingularityPane: 4,
+  SingularityMilestonePane: 6, SingularityMilestoneComponent: 8,
+  LaitelaAutobuyerPane: 4, HadronsPane: 4,
+  PelleTab: 4, PelleUpgradePanel: 4, PelleUpgrade: 4, PelleRift: 4, PelleRiftBar: 4,
+  PelleDestructionTab: 6, PelleDestructionUpgrade: 6, PelleAchievementUpgrade: 6,
+  PelleRealityUpgrade: 6, PelleImaginaryUpgrade: 6, PelleCelestialUpgrade: 6,
+  PellePerkUpgrade: 6, PelleAlchemyUpgrade: 6, PelleStrikeUpgrade: 6,
+  AlphaTab: 4, SlabdrillTab: 4, SlabdrillStrike: 6,
+  GlyphsTab: 4, EquippedGlyphs: 4, GlyphInventory: 4, GlyphComponent: 6,
+  GlyphSetPreview: 8, GlyphSetName: 8,
+  CurrentGlyphEffects: 4, SacrificedGlyphs: 4, RealityReminder: 6, GlyphPeek: 4,
+  NormalAchievementsTab: 6, NormalAchievementRow: 8, NormalAchievement: 8,
+  SecretAchievementTab: 6, SecretAchievementRow: 8, SecretAchievement: 8
+};
+
 Vue.mixin({
   computed: {
     $viewModel() {
@@ -16,24 +42,44 @@ Vue.mixin({
     }
   },
   created() {
+    // Following is used to force the recomputation of computed values
+    // from this fiddle https://codepen.io/sirlancelot/pen/JBeXeV
+    const watchers = this._computedWatchers;
+    if (watchers) {
+      const recomputed = Object.create(null);
+      for (const key in watchers) makeRecomputable(watchers[key], key, recomputed);
+
+      this.$recompute = key => recomputed[key] = !recomputed[key];
+      Vue.observable(recomputed);
+    }
+
     if (this.update) {
-      this.on$(GAME_EVENT.UPDATE, this.update);
+      const tag = this.$options && this.$options.name;
+      const period = this.updateEveryTick ? 1 : ((tag && DEFAULT_UPDATE_PERIODS[tag]) || 1);
+      if (period <= 1) {
+        this.on$(GAME_EVENT.UPDATE, () => this.update());
+      } else {
+        const phase = (this._uid || 0) % period;
+        let ran = false;
+        this.on$(GAME_EVENT.UPDATE, () => {
+          if (ran && (GameUI._uiTick + phase) % period !== 0) return;
+          ran = true;
+          this.update();
+        });
+      }
       if (GameUI.initialized) {
         this.update();
       }
     }
-
-    // Following is used to force the recomputation of computed values
-    // from this fiddle https://codepen.io/sirlancelot/pen/JBeXeV
-    const recomputed = Object.create(null);
-    const watchers = this._computedWatchers;
-
-    if (!watchers) return;
-
-    for (const key in watchers) makeRecomputable(watchers[key], key, recomputed);
-
-    this.$recompute = key => recomputed[key] = !recomputed[key];
-    Vue.observable(recomputed);
+  },
+  deactivated() {
+    EventHub.ui.pauseUpdate(this);
+  },
+  activated() {
+    EventHub.ui.resumeUpdate(this);
+    if (this.update && GameUI.initialized) {
+      this.update();
+    }
   },
   destroyed() {
     EventHub.ui.offAll(this);
@@ -50,6 +96,16 @@ Vue.mixin({
     },
     on$(event, fn) {
       EventHub.ui.on(event, fn, this);
+    },
+    _defaultUpdateGate() {
+      if (this.updateEveryTick) return true;
+      const tag = this.$options && this.$options.name;
+      const period = (tag && DEFAULT_UPDATE_PERIODS[tag]) || 1;
+      if (period <= 1) return true;
+      if (this._gatePhase === undefined) this._gatePhase = (this._uid || 0) % period;
+      if ((GameUI._uiTick + this._gatePhase) % period !== 0 && this._gateRan) return false;
+      this._gateRan = true;
+      return true;
     },
     format(value, places, placesUnder1000) {
       return format(value, places, placesUnder1000);
@@ -126,20 +182,36 @@ const ReactivityComplainer = {
 
 export const GameUI = {
   notify,
+  _uiTick: 0,
   events: [],
   flushPromise: undefined,
+  _flushRafId: undefined,
   initialized: false,
   globalClickListener: null,
   touchDevice: ("ontouchstart" in window ||
     window.navigator.maxTouchPoints > 0 || window.navigator.msMaxTouchPoints > 0 ||
     (window.DocumentTouch && document instanceof DocumentTouch)),
   dispatch(event, args) {
-    const index = this.events.indexOf(event);
-    if (index !== -1) {
-      this.events.splice(index, 1);
-    }
     if (event !== GAME_EVENT.UPDATE) {
+      const index = this.events.findIndex(e => e[0] === event);
+      if (index !== -1) {
+        this.events.splice(index, 1);
+      }
       this.events.push([event, args]);
+    }
+    if (this.suppressUpdates) return;
+    if (this.events.length === 0 && typeof requestAnimationFrame === "function" &&
+        document.visibilityState !== "hidden") {
+      if (this.flushPromise || this._flushRafId !== undefined) return;
+      this._flushRafId = requestAnimationFrame(() => {
+        this._flushRafId = undefined;
+        this.flushEvents();
+      });
+      return;
+    }
+    if (this._flushRafId !== undefined) {
+      cancelAnimationFrame(this._flushRafId);
+      this._flushRafId = undefined;
     }
     if (this.flushPromise) return;
     this.flushPromise = Promise.resolve()
@@ -147,6 +219,8 @@ export const GameUI = {
   },
   flushEvents() {
     this.flushPromise = undefined;
+    this._flushRafId = undefined;
+    if (this.suppressUpdates) return;
     if (DEV) {
       if (PerformanceStats.isOn && PerformanceStats.currentBlocks.length > 0) {
         Vue.nextTick(() => PerformanceStats.start("Vue Render"));
@@ -156,6 +230,7 @@ export const GameUI = {
     for (const event of this.events) {
       EventHub.ui.dispatch(event[0], event[1]);
     }
+    this._uiTick++;
     EventHub.ui.dispatch(GAME_EVENT.UPDATE);
     if (DEV) {
       ReactivityComplainer.complain();
@@ -170,7 +245,9 @@ export const GameUI = {
     }
     this.events = [];
   },
+  suppressUpdates: false,
   update() {
+    if (this.suppressUpdates) return;
     this.dispatch(GAME_EVENT.UPDATE);
   }
 };

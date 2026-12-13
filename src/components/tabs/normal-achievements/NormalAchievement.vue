@@ -123,30 +123,45 @@ export default {
     update() {
       this.nameplate = this.config.name;
       this.name = Array.isArray(this.nameplate) ? wordShift.wordCycle(this.nameplate) : this.nameplate;
-      this.isDisabled = Pelle.disabledAchievements.includes(this.id) && Pelle.isDoomed;
+      this.isDisabled = this.achievement.isDisabled;
       this.isUnlocked = this.achievement.isUnlocked && !this.isDisabled;
       this.isCancer = Theme.current().name === "S4" || player.secretUnlocks.cancerAchievements;
       this.showUnlockState = player.options.showHintText.achievementUnlockStates;
       this.realityUnlocked = PlayerProgress.realityUnlocked();
 
-      this.processedName = this.isObscured ? this.processText(this.name, this.garbledNameTemplate) : this.name;
-      this.processedId = this.isObscured ? this.processText(this.displayId, this.garbledIDTemplate) : this.displayId;
-      this.processedDescription = this.isObscured ? this.processText(this.config.description, this.garbledDescriptionTemplate) :
-        this.config.description;
-
-      // This uses key-swapping to force the garbled achievements to re-render their text, because otherwise they
-      // would remain static. Keys for non-garbled achievements won't change, and all keys remain unique.
-      this.garbleTimer++;
       if (this.isObscured) {
+        if (this.processedID === "" || this.garbleTimer % 3 === 0) {
+          this.processedID = this.processText(this.displayId, this.garbledIDTemplate);
+        }
+        this.garbleTimer++;
         this.garbleKey = 10 * this.id + Math.floor(this.garbleTimer / 3);
+        if (this.isMouseOver) {
+          this.processedName = this.processText(this.name, this.garbledNameTemplate);
+          this.processedDescription = this.processText(this.config.description, this.garbledDescriptionTemplate);
+        }
       } else {
+        this.processedID = this.displayId;
         this.garbleKey = this.id;
+        if (this.isMouseOver) {
+          this.processedName = this.name;
+          this.processedDescription = this.config.description;
+        }
       }
       if (player.speedrun.isActive) this.achievementTime = player.speedrun.achievementTimes[this.id];
-      this.achievementProgress.copyFrom(this.config.progress());
+      if (this.isMouseOver) this.achievementProgress.copyFrom(this.config.progress());
     },
     onMouseEnter() {
       clearTimeout(this.mouseOverInterval);
+      this.nameplate = this.config.name;
+      this.name = Array.isArray(this.nameplate) ? wordShift.wordCycle(this.nameplate) : this.nameplate;
+      if (this.isObscured) {
+        this.processedName = this.processText(this.name, this.garbledNameTemplate);
+        this.processedDescription = this.processText(this.config.description, this.garbledDescriptionTemplate);
+      } else {
+        this.processedName = this.name;
+        this.processedDescription = this.config.description;
+      }
+      this.achievementProgress.copyFrom(this.config.progress());
       this.isMouseOver = true;
     },
     onMouseLeave() {

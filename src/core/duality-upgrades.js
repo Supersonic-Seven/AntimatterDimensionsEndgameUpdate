@@ -3,7 +3,7 @@ import { BitPurchasableMechanicState, RebuyableMechanicState } from "./game-mech
 class DualityUpgradeState extends BitPurchasableMechanicState {
   constructor(config) {
     super(config);
-    this.registerEvents(config.checkEvent, () => this.tryUnlock());
+    this.registerTickThrottledEvents(config.checkEvent, () => this.tryUnlock());
   }
 
   get name() {
@@ -76,7 +76,8 @@ class DualityUpgradeState extends BitPurchasableMechanicState {
   }
 
   tryUnlock() {
-    if (!MachineHandler.isDMUnlocked || this.isAvailableForPurchase || !this.config.checkRequirement()) return;
+    // Short-circuit with bitmask availability check first
+    if (this.isAvailableForPurchase || !MachineHandler.isDMUnlocked || !this.config.checkRequirement()) return;
     player.reality.dualityUpgReqs |= (1 << this.id);
     GameUI.notify.reality(`You've unlocked a Duality Upgrade: ${this.config.name}`);
     this.hasPlayerLock = false;
